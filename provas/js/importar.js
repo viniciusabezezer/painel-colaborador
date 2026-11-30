@@ -1,6 +1,7 @@
-/* Importar do Montador: as provas que a coordenação já travou para impressão.
+/* Importar do Montador: as provas da área, travadas para impressão ou ainda em
+   edição.
 
-   O Identificador busca no Montador a lista de provas travadas, a gestão escolhe
+   O Identificador busca no Montador a lista de provas, a gestão escolhe
    as do bimestre e cada PDF solto é reconhecido pela chave da prova, que o
    Montador grava no título do PDF (ver chaveprova.js). Assim ninguém escolhe o
    espaço de série e componente na mão, e a chave certa vai para o QR de cada
@@ -36,7 +37,8 @@
         var bimestre = String(linha.bimestre || '').toUpperCase();
         var ano = String(linha.ano == null ? '' : linha.ano);
         if (!chave || SERIES.indexOf(serie) === -1 || !NOMES[componente] || !/^B[1-4]$/.test(bimestre) || !/^\d{4}$/.test(ano)) return null;
-        return { id: linha.id, chave: chave, titulo: String(linha.titulo || '').trim(), componente: componente, serie: serie, bimestre: bimestre, ano: ano };
+        return { id: linha.id, chave: chave, titulo: String(linha.titulo || '').trim(), componente: componente, serie: serie, bimestre: bimestre, ano: ano,
+            travada: linha.situacao === 'travada' };
     }
 
     function normalizarTodas(linhas) {
@@ -76,6 +78,40 @@
         return Object.keys(mapa).map(function (k) { return mapa[k]; })
             .sort(function (a, b) { return b.ano.localeCompare(a.ano) || b.bimestre.localeCompare(a.bimestre); })
             .map(function (g) { g.provas.sort(comparar); return g; });
+    }
+
+    /* As provas que já vêm marcadas: as do bimestre mais novo, uma por série e
+       componente. Se houver duas para o mesmo espaço, vale a travada; empatando,
+       a primeira da lista (o banco entrega a mais recente primeiro). */
+    function marcadasDeSaida(provas) {
+        var grupos = agrupar(provas);
+        if (!grupos.length) return [];
+        var porSlot = Object.create(null);
+        var ordem = [];
+        grupos[0].provas.forEach(function (p) {
+            var k = chaveSlot(p);
+            if (!porSlot[k]) { porSlot[k] = p; ordem.push(k); }
+            else if (p.travada && !porSlot[k].travada) porSlot[k] = p;
+        });
+        return ordem.map(function (k) { return porSlot[k].id; });
+    }
+
+    /* "5 prova(s) · 2 travada(s) · 3 em edição" */
+    function contagem(provas, descartadas) {
+        var travadas = provas.filter(function (p) { return p.travada; }).length;
+        var partes = [provas.length + ' prova(s)'];
+        if (provas.length) partes.push(travadas + ' travada(s)', (provas.length - travadas) + ' em edição');
+        if (descartadas) partes.push(descartadas + ' de formato livre ficaram de fora');
+        return partes.join(' · ');
+    }
+
+    /* O aviso para quando a gestão usa prova que o PCA ainda não travou. */
+    function avisoEmEdicao(escolhidas) {
+        var abertas = (escolhidas || []).filter(function (p) { return !p.travada; });
+        if (!abertas.length) return '';
+        return 'Atenção: ' + abertas.length + ' das provas marcadas ainda está(ão) em edição no Montador (' +
+            abertas.map(function (p) { return nomeDoComponente(p.componente) + ' ' + p.serie + 'ª'; }).join(', ') +
+            '). A chave não muda, mas o conteúdo pode mudar: gere o PDF de novo no Montador antes de imprimir, de preferência depois que o PCA travar.';
     }
 
     /* A seleção pode ser usada? Tem de ser do mesmo bimestre e ter uma prova só por
@@ -155,6 +191,9 @@
         chaveSlot: chaveSlot,
         agrupar: agrupar,
         validarSelecao: validarSelecao,
+        marcadasDeSaida: marcadasDeSaida,
+        contagem: contagem,
+        avisoEmEdicao: avisoEmEdicao,
         parear: parear,
         mensagem: mensagem,
         turmasDasSeries: turmasDasSeries,

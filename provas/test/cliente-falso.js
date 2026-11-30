@@ -22,8 +22,8 @@
             async signOut() { sessao = null; return { error: null }; }
         },
         from(tabela) {
-            /* as provas que o Montador já travou (e uma aberta e uma de formato livre,
-               que o Identificador tem de deixar de fora) */
+            /* as provas do Montador: travadas, uma ainda aberta (que também vem) e uma
+               de formato livre (que o Identificador deixa de fora) */
             if (tabela === 'montador_provas') {
                 const filtros = [];
                 const construtor = {

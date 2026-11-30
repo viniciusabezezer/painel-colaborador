@@ -431,7 +431,7 @@
 
     /* ===================== provas do Montador ===================== */
 
-    /* A gestão traz as provas que o Montador já travou, marca as do bimestre e
+    /* A gestão traz as provas do Montador (travadas ou em edição), marca as do bimestre e
        solta os PDFs de uma vez: cada PDF é reconhecido pela chave da prova e vai
        sozinho para o espaço dele. A lógica está em importar.js. */
 
@@ -460,14 +460,12 @@
             const resultado = ProvasImportar.normalizarTodas(await IdentificadorAcesso.listarProvasDoMontador());
             provasDoMontador = resultado.provas;
             marcadasDoMontador.clear();
-            /* de saída, as provas do bimestre mais novo já vêm marcadas */
-            const grupos = ProvasImportar.agrupar(provasDoMontador);
-            if (grupos.length) grupos[0].provas.forEach(function (p) { marcadasDoMontador.add(p.id); });
-            $('contagem-montador').textContent = provasDoMontador.length + ' prova(s) travada(s)' +
-                (resultado.descartadas ? ' · ' + resultado.descartadas + ' de formato livre ficaram de fora' : '');
+            /* de saída, as provas do bimestre mais novo já vêm marcadas, uma por série e componente */
+            ProvasImportar.marcadasDeSaida(provasDoMontador).forEach(function (id) { marcadasDoMontador.add(id); });
+            $('contagem-montador').textContent = ProvasImportar.contagem(provasDoMontador, resultado.descartadas);
             desenharProvasDoMontador();
             if (!provasDoMontador.length) {
-                avisoMontador('O Montador ainda não tem prova travada para impressão. O PCA trava a prova depois de aprovar todas as seções.');
+                avisoMontador('O Montador ainda não tem prova da Avaliação Bimestral Malu que esta conta possa ver.');
             }
         } catch (erro) {
             avisoMontador(erro.message || 'Não consegui buscar as provas do Montador.', true);
@@ -494,6 +492,8 @@
                 linha.appendChild(marca);
                 linha.appendChild(criar('span', null, ProvasImportar.rotulo(prova).split(' · ').slice(0, 2).join(' · ')));
                 if (prova.titulo) linha.appendChild(criar('small', null, prova.titulo));
+                linha.appendChild(criar('span', 'selo-situacao' + (prova.travada ? ' selo-situacao--travada' : ''),
+                    prova.travada ? '🔒 travada' : '✏️ em edição'));
                 linha.appendChild(criar('span', 'chave', prova.chave));
                 caixa.appendChild(linha);
             });
@@ -518,7 +518,9 @@
         $('ano').value = validacao.ano;
         $('bimestre').value = validacao.bimestre;
         if (!$('avaliacao').value.trim()) $('avaliacao').value = validacao.titulo;
-        avisoMontador(escolhidas.length + ' prova(s) importada(s). Agora puxe as turmas (passo 2) e solte os PDFs (passo 3).');
+        const emEdicao = ProvasImportar.avisoEmEdicao(escolhidas);
+        avisoMontador(escolhidas.length + ' prova(s) importada(s). Agora puxe as turmas (passo 2) e solte os PDFs (passo 3).' +
+            (emEdicao ? ' ' + emEdicao : ''), !!emEdicao);
         $('soltar-montador').hidden = false;
         desenharImportadas();
         desenharTurmasEscolha();
@@ -549,7 +551,7 @@
             const ok = arquivo && arquivo.chaveProva === prova.chave;
             const linha = criar('div', 'prova-importada' + (ok ? '' : ' falta'));
             linha.appendChild(criar('strong', null, ProvasImportar.rotulo(prova).split(' · ').slice(0, 2).join(' · ')));
-            linha.appendChild(criar('small', null, 'chave ' + prova.chave));
+            linha.appendChild(criar('small', null, 'chave ' + prova.chave + (prova.travada ? '' : ' · ✏️ ainda em edição no Montador')));
             linha.appendChild(criar('small', null, situacao(arquivo, 'prova')));
             linha.appendChild(criar('small', null, gabarito ? situacao(gabarito, 'gabarito avulso') : 'gabarito avulso: opcional'));
             alvo.appendChild(linha);

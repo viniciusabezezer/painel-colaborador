@@ -1,4 +1,4 @@
-/* Importar do Montador: as provas travadas, a seleção, o pareamento dos PDFs.
+/* Importar do Montador: as provas (travadas ou em edição), a seleção, o pareamento dos PDFs.
    Rode com:  node --test provas/test/importar.test.cjs */
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -42,7 +42,7 @@ test('o Montador, o Identificador e o Gabaritos tiram a mesma chave do mesmo id'
 /* ===== as provas do banco ===== */
 
 test('uma linha do banco vira a prova do Identificador, com a chave', () => {
-    assert.deepEqual(lin1, { id: ID_LIN1, chave: '8F3A2C1D', titulo: 'Avaliação Bimestral', componente: 'LIN', serie: '1', bimestre: 'B3', ano: '2026' });
+    assert.deepEqual(lin1, { id: ID_LIN1, chave: '8F3A2C1D', titulo: 'Avaliação Bimestral', componente: 'LIN', serie: '1', bimestre: 'B3', ano: '2026', travada: true });
     assert.equal(Importar.rotulo(lin1), 'Linguagens e Códigos · 1ª série · 3º bimestre de 2026');
     assert.equal(Importar.chaveSlot(lin1), '1|LIN');
 });
@@ -67,6 +67,32 @@ test('agrupa por bimestre (o mais novo primeiro) e ordena por série e component
     assert.deepEqual(g.map((x) => x.rotulo), ['3º bimestre de 2026', '2º bimestre de 2026']);
     assert.deepEqual(g[0].provas.map((p) => p.chave), [lin1.chave, nat1.chave, lin2.chave], '1ª série: LIN, NAT; depois a 2ª');
     assert.deepEqual(g[1].provas.map((p) => p.chave), [b2.chave]);
+});
+
+test('prova em edição também vem, marcada como não travada', () => {
+    const aberta = Importar.normalizar(linha(ID_LIN1, { situacao: 'aberta' }));
+    assert.equal(aberta.travada, false);
+    assert.equal(aberta.chave, '8F3A2C1D');
+    assert.equal(Importar.contagem([lin1, aberta], 2), '2 prova(s) · 1 travada(s) · 1 em edição · 2 de formato livre ficaram de fora');
+    assert.equal(Importar.contagem([], 0), '0 prova(s)');
+});
+
+test('de saída, o bimestre mais novo vem marcado, uma por série e componente, a travada na frente', () => {
+    const abertaLin1 = Importar.normalizar(linha('77778888-5b6e-4a77-9c10-aabbccddeeff', { situacao: 'aberta' }));
+    const abertaMat = Importar.normalizar(linha('99990000-5b6e-4a77-9c10-aabbccddeeff', { situacao: 'aberta', componente: 'MAT' }));
+    /* a aberta da LIN 1ª vem antes na lista (mais recente), mas a travada ganha */
+    const marcadas = Importar.marcadasDeSaida([abertaLin1, lin1, nat1, lin2, b2, abertaMat]);
+    assert.deepEqual(marcadas.sort(), [lin1.id, nat1.id, lin2.id, abertaMat.id].sort());
+    /* sem nenhuma travada (todas em edição), as em edição vêm marcadas */
+    assert.deepEqual(Importar.marcadasDeSaida([abertaLin1, abertaMat]).sort(), [abertaLin1.id, abertaMat.id].sort());
+    assert.deepEqual(Importar.marcadasDeSaida([]), []);
+});
+
+test('usar prova em edição dá aviso; só travadas, não', () => {
+    const abertaMat = Importar.normalizar(linha('99990000-5b6e-4a77-9c10-aabbccddeeff', { situacao: 'aberta', componente: 'MAT' }));
+    assert.equal(Importar.avisoEmEdicao([lin1, nat1]), '');
+    assert.match(Importar.avisoEmEdicao([lin1, abertaMat]), /1 das provas marcadas ainda está\(ão\) em edição no Montador \(Matemática 1ª\)/);
+    assert.equal(Importar.validarSelecao([lin1, abertaMat]).ok, true, 'prova em edição pode ser usada');
 });
 
 /* ===== a seleção ===== */

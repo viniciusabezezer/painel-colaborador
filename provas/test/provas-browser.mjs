@@ -324,7 +324,7 @@ try {
 
     await pagina.click('.aba[data-aba="gerar"]');
 
-    /* --- importar do Montador: as provas travadas, as turmas escolhidas e os PDFs pela chave --- */
+    /* --- importar do Montador: as provas (travadas e em edição), as turmas escolhidas e os PDFs pela chave --- */
     const importa = await navegador.newPage({ viewport: { width: 1280, height: 1000 } });
     const errosImporta = [];
     importa.on('pageerror', (e) => errosImporta.push(String(e)));
@@ -337,11 +337,14 @@ try {
     await importa.waitForSelector('.grupo-montador');
     const gruposMontador = await importa.$$eval('.grupo-montador h4', (n) => n.map((x) => x.textContent));
     conferir(gruposMontador.join(' | ') === '3º bimestre de 2026 | 2º bimestre de 2026',
-        'as provas travadas do Montador vêm agrupadas por bimestre, a mais nova primeiro: ' + gruposMontador.join(' | '));
+        'as provas do Montador vêm agrupadas por bimestre, a mais nova primeiro: ' + gruposMontador.join(' | '));
     const contagemMontador = await importa.textContent('#contagem-montador');
-    conferir(contagemMontador.includes('4 prova(s) travada(s)') && contagemMontador.includes('1 de formato livre'),
-        'a prova ainda aberta não vem e a de formato livre fica de fora: ' + contagemMontador);
-    conferir((await importa.$$eval('.grupo-montador:nth-of-type(1) input[type=checkbox]', (n) => n.map((x) => x.checked))).join() === 'true,true,true' &&
+    conferir(contagemMontador.includes('5 prova(s) · 4 travada(s) · 1 em edição') && contagemMontador.includes('1 de formato livre'),
+        'a prova ainda em edição vem, com a contagem, e a de formato livre fica de fora: ' + contagemMontador);
+    const selos = await importa.$$eval('.grupo-montador:nth-of-type(1) .selo-situacao', (n) => n.map((x) => x.textContent));
+    conferir(selos.filter((s) => s.includes('travada')).length === 3 && selos.filter((s) => s.includes('em edição')).length === 1,
+        'cada prova mostra se está travada ou em edição: ' + selos.join(', '));
+    conferir((await importa.$$eval('.grupo-montador:nth-of-type(1) input[type=checkbox]', (n) => n.map((x) => x.checked))).join() === 'true,true,true,true' &&
         (await importa.$$eval('.grupo-montador:nth-of-type(2) input[type=checkbox]', (n) => n.map((x) => x.checked))).join() === 'false',
         'as provas do bimestre mais novo já vêm marcadas');
 
@@ -353,12 +356,14 @@ try {
 
     await importa.click('#provas-montador .btn--primary');
     await importa.waitForSelector('.prova-importada');
+    conferir((await importa.textContent('#aviso-montador')).includes('em edição no Montador (Matemática 1ª)'),
+        'usar prova em edição avisa para gerar o PDF de novo: ' + await importa.textContent('#aviso-montador'));
     conferir(await importa.inputValue('#ano') === '2026' && await importa.inputValue('#bimestre') === 'B3',
         'o ano e o bimestre do passo 1 vêm das provas importadas');
     conferir(await importa.inputValue('#avaliacao') === 'Avaliação Bimestral de Linguagens e Códigos',
         'o nome da avaliação, vazio, é preenchido com o da prova');
-    conferir(await importa.isVisible('#soltar-montador') && (await importa.$$('.prova-importada')).length === 3 &&
-        (await importa.$$('.prova-importada.falta')).length === 3, 'aparecem as três provas importadas, todas esperando o PDF');
+    conferir(await importa.isVisible('#soltar-montador') && (await importa.$$('.prova-importada')).length === 4 &&
+        (await importa.$$('.prova-importada.falta')).length === 4, 'aparecem as quatro provas importadas, todas esperando o PDF');
 
     /* as turmas: só as escolhidas, juntando às que já estão na lista */
     conferir((await importa.$$('#turmas-escolha .turma-escolha')).length === 12, 'as turmas para escolher são A a F das duas séries das provas (12)');
@@ -422,8 +427,9 @@ try {
     conferir(espacosCheios.length === 2 && espacosCheios.some((t) => t.includes('Linguagens') && t.includes('montador-1.pdf')) &&
         espacosCheios.some((t) => t.includes('Natureza') && t.includes('montador-3.pdf')),
         'os PDFs foram sozinhos para os espaços de Linguagens e de Ciências da Natureza da 1ª série');
-    conferir((await importa.$$('.prova-importada.falta')).length === 1 && (await importa.textContent('#provas-importadas')).includes('prova: ✔ montador-1.pdf'),
-        'a lista das importadas mostra o que chegou e o que falta (a 2ª série)');
+    conferir((await importa.$$('.prova-importada.falta')).length === 2 && (await importa.textContent('#provas-importadas')).includes('prova: ✔ montador-1.pdf') &&
+        (await importa.textContent('#provas-importadas')).includes('ainda em edição no Montador'),
+        'a lista das importadas mostra o que chegou e o que falta (a LIN da 2ª série e a MAT da 1ª, ainda em edição)');
     await importa.click('.aba[data-aba="gabaritos"]');
     conferir((await importa.$$('#slots-gabarito .gabarito-carregado')).length === 1, 'o gabarito avulso foi para a aba de gabaritos');
     await importa.click('.aba[data-aba="gerar"]');
