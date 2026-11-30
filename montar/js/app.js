@@ -489,15 +489,28 @@
         } catch (e) { return { erro: e.message }; }
     }
 
+    /* Qual cópia a prévia mostra. A coordenação escolhe na lista. O PCA e o
+       professor não escolhem nada antes de haver códigos: com o código ligado
+       e nenhum código gerado, veem a cópia de EXEMPLO (sem mexer na prova
+       guardada), para não acharem que a prova sai sem instrução e pistas. */
+    function copiaEscolhida() {
+        if (!prova || !prova.codigoVerificacao) return '';
+        if (Nuvem.podeCodigo()) return prova.copiaPrevia || '';
+        const codigos = prova.codigos || [];
+        if (!codigos.length) return EXEMPLO;
+        return codigos.some(function (c) { return c.copiaId === prova.copiaPrevia; }) ? prova.copiaPrevia : '';
+    }
+
     /* A prévia mostra as pistas da cópia escolhida. A prova guardada fica limpa. */
     function provaDaPrevia() {
-        if (!prova || !prova.codigoVerificacao || !prova.copiaPrevia || !window.MontarCodigo) return prova;
-        if (prova.copiaPrevia === EXEMPLO) {
+        const escolha = copiaEscolhida();
+        if (!prova || !prova.codigoVerificacao || !escolha || !window.MontarCodigo) return prova;
+        if (escolha === EXEMPLO) {
             const ex = copiaDeExemplo();
             if (!ex.copia) return prova;
             try { return MontarCodigo.aplicar(prova, ex.copia); } catch (e) { return prova; }
         }
-        const c = (prova.codigos || []).filter(function (x) { return x.copiaId === prova.copiaPrevia; })[0];
+        const c = (prova.codigos || []).filter(function (x) { return x.copiaId === escolha; })[0];
         if (!c) return prova;
         try { return MontarCodigo.aplicar(prova, c); } catch (e) { return prova; }
     }
@@ -1545,14 +1558,18 @@
         const painel = $('codigo-painel');
         if (!painel || !prova) return;
         /* Só a coordenação (Gestão) liga, configura e gera o código. Quem só
-           coordena a prova (o PCA) ou escreve nela vê, no máximo, o painel de
-           impressão das cópias que a coordenação já gerou. */
+           coordena a prova (o PCA) ou escreve nela vê o painel sempre que o
+           código está ligado: sem códigos, um aviso de que as provas dos alunos
+           dependem da coordenação; com códigos, a impressão das cópias. */
         const coordenacao = Nuvem.podeCodigo();
         const ligado = !!prova.codigoVerificacao;
-        painel.hidden = !coordenacao && !(ligado && (prova.codigos || []).length);
+        const temCodigos = !!(prova.codigos || []).length;
+        painel.hidden = !coordenacao && !ligado;
         $('codigo-ligado-rotulo').hidden = !coordenacao;
         $('codigo-config').hidden = !coordenacao;
-        $('codigo-so-coordenacao').hidden = coordenacao;
+        $('codigo-so-coordenacao').hidden = coordenacao || !temCodigos;
+        $('codigo-imprimir').hidden = !coordenacao && !temCodigos;
+        $('codigo-copia-rotulo').hidden = !coordenacao && !temCodigos;
         if (painel.hidden) return;
         $('codigo-ligado').checked = ligado;
         $('codigo-corpo').hidden = !ligado;
@@ -1560,7 +1577,7 @@
         const turmas = (prova.turmasCodigo && prova.turmasCodigo.length) ? prova.turmasCodigo : [{ turma: '', sala: '', quantidade: 30 }];
         caixa.innerHTML = turmas.map(htmlTurma).join('');
         const sel = $('codigo-copia');
-        const atual = prova.copiaPrevia || '';
+        const atual = copiaEscolhida();
         sel.innerHTML = '<option value="">Prova sem as pistas (modelo)</option>' +
             '<option value="' + EXEMPLO + '"' + (atual === EXEMPLO ? ' selected' : '') + '>Cópia de exemplo (instrução e pistas, sem aluno)</option>' +
             (prova.codigos || []).map(function (c) {
@@ -1576,7 +1593,15 @@
         const erro = $('codigo-erro');
         erro.className = 'aviso aviso--erro';
         erro.hidden = true;
-        if (coordenacao && ligado && !(prova.codigos || []).length) {
+        if (!coordenacao && ligado && !temCodigos) {
+            const ex = copiaDeExemplo();
+            erro.hidden = false;
+            if (!ex.erro) erro.className = 'aviso';
+            erro.textContent = ex.erro
+                ? 'Esta prova tem código de verificação, mas não consegui montar a cópia de exemplo: ' + ex.erro + ' Avise a coordenação.'
+                : 'Esta prova tem código de verificação. A prévia mostra uma cópia de EXEMPLO, com a instrução na primeira questão e as pistas (letras sublinhadas e somas) nas seguintes. ' +
+                    'As provas dos alunos, cada uma com o seu código, só existem depois que a coordenação cadastrar as turmas e gerar os códigos. Aí aparece aqui o botão Imprimir todas as cópias.';
+        } else if (coordenacao && ligado && !temCodigos) {
             const ex = atual === EXEMPLO ? copiaDeExemplo() : { erro: '' };
             erro.hidden = false;
             erro.textContent = ex.erro
@@ -1774,11 +1799,15 @@
         salvar.agora();
         const dest = $('copias-impressao');
         dest.innerHTML = '';
+        /* A diagramação mede a altura de cada coluna: precisa de um lugar que
+           esteja na página e tenha a largura do A4. Num elemento solto, fora
+           da página, toda coluna mede zero e cada questão vira uma página. */
+        const medida = $('simulacao');
         prova.codigos.forEach(function (c) {
-            const holder = document.createElement('div');
-            Paginar.montar(MontarCodigo.aplicar(prova, c), holder, {});
-            while (holder.firstChild) dest.appendChild(holder.firstChild);
+            Paginar.montar(MontarCodigo.aplicar(prova, c), medida, {});
+            while (medida.firstChild) dest.appendChild(medida.firstChild);
         });
+        medida.innerHTML = '';
         tituloAntesDeImprimir = document.title;
         document.title = Modelos.nomeArquivo(prova) + '-COPIAS';
         document.body.classList.add('imprimindo-copias');
@@ -1790,9 +1819,20 @@
     let tituloAntesDeImprimir = null;
 
     function imprimir(chave) {
-        /* A cópia de exemplo é só para ver como fica: não é de aluno nenhum. */
-        if (!chave && prova && prova.codigoVerificacao && prova.copiaPrevia === EXEMPLO &&
-            !confirm('A prévia está mostrando uma cópia de EXEMPLO do código de verificação, que não é de nenhum aluno. Para imprimir as provas dos alunos, gere os códigos e use "Imprimir todas as cópias". Imprimir o exemplo mesmo assim?')) return;
+        if (!chave && prova && prova.codigoVerificacao) {
+            const escolha = copiaEscolhida();
+            /* A cópia de exemplo é só para ver como fica: não é de aluno nenhum. */
+            if (escolha === EXEMPLO && !confirm(Nuvem.podeCodigo()
+                ? 'A prévia está mostrando uma cópia de EXEMPLO do código de verificação, que não é de nenhum aluno. Para imprimir as provas dos alunos, gere os códigos e use "Imprimir todas as cópias". Imprimir o exemplo mesmo assim?'
+                : 'Esta prova tem código de verificação, mas a coordenação ainda não gerou os códigos dos alunos. A prévia é só uma cópia de EXEMPLO, com o mesmo código para todos. Peça à coordenação para gerar os códigos e depois use "Imprimir todas as cópias". Imprimir o exemplo mesmo assim?')) return;
+            /* Com códigos gerados, a prova "modelo" sai sem instrução e sem
+               pistas: as provas dos alunos são as cópias. */
+            if (!escolha && (prova.codigos || []).length) {
+                if (confirm('Esta prova tem código de verificação e a prévia está na prova sem as pistas (modelo), que sai sem a instrução, sem as letras sublinhadas e sem as somas. ' +
+                    'As provas dos alunos são as cópias, cada uma com o seu código. Imprimir todas as cópias agora?')) $('codigo-todas').click();
+                return;
+            }
+        }
         depoisDeImprimir();
         salvar.agora();
         if (paginar.pendente()) paginar.agora();

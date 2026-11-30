@@ -413,28 +413,61 @@
         return texto.slice(0, marca.start) + '{{u:' + inicial + '}}' + resto + texto.slice(marca.end);
     }
 
+    /* Fim da primeira frase: o primeiro . ! ? que não seja um ponto entre
+       algarismos (2022.1, 1.600) e que não esteja dentro de parênteses. */
+    function fimDaFrase(texto) {
+        let nivel = 0;
+        for (let i = 0; i < texto.length; i++) {
+            const ch = texto[i];
+            if (ch === '(') nivel++;
+            else if (ch === ')') nivel = Math.max(0, nivel - 1);
+            else if (nivel === 0 && (ch === '.' || ch === '!' || ch === '?')) {
+                if (ch === '.' && /\d/.test(texto[i - 1] || '') && /\d/.test(texto[i + 1] || '')) continue;
+                return i;
+            }
+        }
+        return -1;
+    }
+
     /* A soma entra no meio da primeira frase, antes da palavra do meio.
+       A fonte entre parênteses no começo, como "(UECE 2022.1 2ª fase)",
+       fica de fora: a soma nunca cai dentro dela.
        Se a frase for curta demais, a soma fecha o enunciado. */
     function inserirSoma(enunciado, expr) {
         const texto = String(enunciado || '');
         const nl = texto.indexOf('\n');
-        const par = nl === -1 ? texto : texto.slice(0, nl);
+        const linha = nl === -1 ? texto : texto.slice(0, nl);
         const depoisPar = nl === -1 ? '' : texto.slice(nl);
-        const fim = par.search(/[.!?]/);
+        const fonte = /^\s*\([^()]*\)\s*/.exec(linha);
+        const prefixo = fonte ? fonte[0] : '';
+        const par = linha.slice(prefixo.length);
+        const fim = fimDaFrase(par);
         const sentenca = fim === -1 ? par : par.slice(0, fim);
         const cauda = fim === -1 ? '' : par.slice(fim);
         const palavras = [];
         const re = /\S+/g;
         let m;
-        while ((m = re.exec(sentenca))) palavras.push(m.index);
+        while ((m = re.exec(sentenca))) palavras.push({ inicio: m.index, texto: m[0] });
         if (palavras.length < 4) {
             const base = sentenca.replace(/\s+$/, '');
             const ponto = fim === -1 ? '.' : '';
-            return base + ' Em ' + expr + ' casos' + ponto + cauda + depoisPar;
+            return prefixo + base + ' Em ' + expr + ' casos' + ponto + cauda + depoisPar;
         }
-        const alvo = palavras[Math.floor(palavras.length / 2)];
+        /* Antes da palavra do meio; se ela ou a anterior tiver algarismo
+           ("2.000 m", "80 kg"), anda para o lado mais próximo sem número, para
+           a soma não grudar em outro número. */
+        const meio = Math.floor(palavras.length / 2);
+        const temNumero = function (i) {
+            return [i - 2, i - 1, i, i + 1].some(function (j) { return j >= 0 && j < palavras.length && /\d/.test(palavras[j].texto); });
+        };
+        let posicao = meio;
+        for (let d = 0; d < palavras.length; d++) {
+            if (meio + d < palavras.length && !temNumero(meio + d)) { posicao = meio + d; break; }
+            if (meio - d >= 1 && !temNumero(meio - d)) { posicao = meio - d; break; }
+        }
+        const alvo = palavras[posicao].inicio;
         const antes = sentenca.slice(0, alvo).replace(/\s+$/, '');
-        return antes + ' ' + expr + ' ' + sentenca.slice(alvo) + cauda + depoisPar;
+        return prefixo + antes + ' ' + expr + ' ' + sentenca.slice(alvo) + cauda + depoisPar;
     }
 
     /* A instrução abre o enunciado, num parágrafo próprio, antes do texto da
