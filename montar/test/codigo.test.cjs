@@ -264,3 +264,20 @@ test('a geometria exportada é a mesma da referência do bloco de código', () =
     assert.equal(geo.bolhas_lista, undefined, 'o número da lista não existe mais na folha');
     assert.ok(geo.bolhas_questoes.length > 0);
 });
+
+test('a soma não cai dentro da fonte entre parênteses nem no ponto de "2022.1"', () => {
+    const en = '(UECE 2022.1 2º fase) Relacione, corretamente, as fases da mitose, com algumas das suas características, numerando os parênteses abaixo.\nA sequência correta é:';
+    const com = Codigo.inserirSoma(en, '2 + 5');
+    assert.ok(com.startsWith('(UECE 2022.1 2º fase) '), com);
+    const primeira = com.split('\n')[0];
+    assert.ok(primeira.indexOf('2 + 5') > primeira.indexOf(')'), 'a soma vem depois da fonte');
+    assert.ok(primeira.indexOf('2 + 5') < primeira.indexOf('numerando'), 'a soma fica no meio da primeira frase');
+    assert.equal(com.split('\n')[1], 'A sequência correta é:');
+    /* número com ponto no meio da frase também não encerra a frase */
+    const drone = 'Durante um teste, a aeronave percorreu 2.000 m em 50 segundos com força constante. Fim.';
+    const comDrone = Codigo.inserirSoma(drone, '3 + 4');
+    assert.ok(comDrone.indexOf('3 + 4') < comDrone.indexOf('Fim.'));
+    assert.ok(comDrone.includes('2.000 m'));
+    /* enunciado curto depois da fonte: a soma fecha a frase, fora dos parênteses */
+    assert.equal(Codigo.inserirSoma('(Enem) Qual é?', '1 + 2'), '(Enem) Qual é Em 1 + 2 casos?');
+});

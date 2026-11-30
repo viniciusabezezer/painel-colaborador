@@ -364,6 +364,26 @@ try {
     conferir(exemplo.escolhida === '__exemplo__', 'a prévia abre na cópia de exemplo');
     conferir(/EXEMPLO/.test(exemplo.aviso) && /Gerar os códigos/.test(exemplo.aviso), 'o painel avisa que é um exemplo e que falta gerar os códigos dos alunos');
 
+    /* a PCA abre a mesma prova antes de a gestão gerar os códigos: vê a cópia
+       de exemplo e o aviso, sem botões de impressão das cópias */
+    await esperarServidor(() => falso.db.montador_questoes.filter((q) => q.prova_id === provaCod.id).length >= 12, 'as questões da gestão chegam ao servidor');
+    {
+        const pp = pca.pagina;
+        await pp.goto(`http://127.0.0.1:${PORTA}/montar/#/area/${provaCod.id}`);
+        await pp.reload();
+        await pp.waitForSelector('#tela-editor:not([hidden]) .folha');
+        await pp.waitForSelector('#codigo-painel:not([hidden])');
+        const vistaPca = await pp.evaluate(() => ({
+            texto: document.querySelector('#paginas').textContent,
+            sublinhadas: document.querySelectorAll('#paginas .cod-letra').length,
+            aviso: document.querySelector('#codigo-erro').textContent
+        }));
+        conferir(/Atenção: esta prova tem um código de verificação/.test(vistaPca.texto) && vistaPca.sublinhadas >= 3,
+            'sem códigos gerados, a PCA também vê na prévia a instrução e as letras sublinhadas (cópia de exemplo)');
+        conferir(/EXEMPLO/.test(vistaPca.aviso) && /coordenação/.test(vistaPca.aviso), 'o painel da PCA avisa que é exemplo e que os códigos dos alunos dependem da coordenação');
+        conferir(!(await pp.isVisible('#codigo-todas')) && !(await pp.isVisible('#codigo-config')), 'sem códigos, a PCA não vê imprimir cópias nem configurar');
+    }
+
     /* gerar os códigos da turma: a prévia passa a mostrar a cópia de um aluno, com instrução e pistas */
     await p.fill('[data-ct="turma"]', '1º A');
     await p.fill('[data-ct="sala"]', '12');
