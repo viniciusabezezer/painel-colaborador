@@ -60,9 +60,12 @@ este app cola o cabeçalho com os valores padrão da tela (19 × 2,5 cm, a 0,6 c
 do alto e 1 cm da esquerda), então basta subir o PDF.
 
 1. **A avaliação** — bimestre, ano e a *chave da escola*. Aqui também dá para
-   **Trazer as provas do Montador**: o app busca as provas que o PCA já travou
-   para impressão, agrupadas por bimestre (o mais novo já vem marcado), e a
-   gestão marca as que quer usar. O bimestre, o ano e o nome da avaliação são
+   **Trazer as provas do Montador**: o app busca as provas da Avaliação
+   Bimestral Malu, travadas para impressão ou ainda em edição (cada uma com um
+   selo da situação), agrupadas por bimestre (o mais novo já vem marcado, uma
+   prova por série e componente, a travada na frente), e a gestão marca as que
+   quer usar. Prova em edição entra com um aviso: a chave não muda, mas o PDF
+   tem de ser gerado de novo no Montador se o conteúdo mudar. O bimestre, o ano e o nome da avaliação são
    preenchidos. Tem de ser um bimestre só e uma prova por série e componente;
    prova de formato livre não entra. Sem importar, tudo segue como sempre.
 2. **Os alunos** — cola-se tudo de uma vez, todas as turmas juntas. A turma pode
