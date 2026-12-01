@@ -315,6 +315,24 @@ body[data-tela="editor"], body[data-tela="modelo"] { overflow: hidden; }
     font-family: Georgia, serif; font-size: 14px; color: var(--ink); cursor: pointer;
 }
 .fmt button:hover { background: #fff; box-shadow: var(--shadow-sm); }
+.fmt button[data-simbolos], .fmt button[data-simbolos-ins] { font-family: 'Times New Roman', Times, serif; font-size: 16px; }
+
+.paleta-simbolos {
+    position: absolute; z-index: 1000; width: min(392px, calc(100vw - 16px)); max-height: min(440px, 70vh); overflow: auto;
+    background: #fff; border: 1px solid var(--line); border-radius: var(--radius-sm, 10px); box-shadow: var(--shadow);
+    padding: 8px 10px 10px;
+}
+.paleta-simbolos[hidden] { display: none; }
+.paleta-grupo + .paleta-grupo { margin-top: 8px; }
+.paleta-titulo { font-size: 11.5px; font-weight: 700; color: var(--ink-soft); text-transform: uppercase; letter-spacing: .04em; margin-bottom: 4px; }
+.paleta-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(34px, 1fr)); gap: 3px; }
+.paleta-grade button {
+    height: 32px; border: 1px solid transparent; border-radius: 6px; background: #f6f4ec; cursor: pointer;
+    font-family: 'Times New Roman', Times, 'Cambria Math', 'STIX Two Math', serif; font-size: 18px; color: var(--ink); line-height: 1;
+}
+.paleta-grade button:hover, .paleta-grade button:focus-visible { background: #fff; border-color: var(--green); outline: none; }
+.paleta-dica { margin: 8px 0 0; font-size: 12px; color: var(--ink-soft); line-height: 1.45; }
+.img-marca { font-size: 12px; color: var(--ink-soft); }
 
 .zona-linha { display: flex; gap: 8px; align-items: stretch; }
 .zona-colar {

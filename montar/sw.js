@@ -6,7 +6,7 @@
    Estratégia: responde do que está guardado (rápido e sem rede) e, quando há
    internet, busca a versão nova por trás e guarda para a próxima abertura.
    Mudou um arquivo do app? Suba VERSAO para limpar os guardados antigos. */
-const VERSAO = 'montador-v16';
+const VERSAO = 'montador-v17';
 const ARQUIVOS = [
     './',
     './index.html',
@@ -22,6 +22,7 @@ const ARQUIVOS = [
     './js/codigo.js',
     './js/listas.js',
     './js/importar.js',
+    './js/simbolos.js',
     './js/colar.js',
     './js/paginar.js',
     './js/armazem.js',

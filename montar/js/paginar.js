@@ -261,15 +261,16 @@
             if (q.tipo === 'motivador') {
                 t++;
                 const tituloTexto = 'TEXTO ' + Modelos.numeroRomano(t);
-                const imagens = (q.imagens || []).filter(function (i) { return i && i.src; });
-                const acima = imagens.filter(function (i) { return i.posicao === 'acima'; });
-                const lado = imagens.filter(function (i) { return i.posicao === 'lado'; })[0] || null;
-                const abaixo = imagens.filter(function (i) { return i !== lado && i.posicao !== 'acima'; });
-                acima.forEach(function (img) { doItem.push({ tipo: 'img', imagem: img, manter: true }); });
-                const pars = Texto.paragrafos(q.enunciado);
-                if (lado) doItem.push({ tipo: 'lado', imagem: lado, prefixo: [], pars: pars, classe: 'q-par texto-motivador', manter: true });
-                else pars.forEach(function (p) { doItem.push({ tipo: 'par', classe: 'q-par texto-motivador', palavras: Texto.palavras(p), manter: true }); });
-                abaixo.forEach(function (img) { doItem.push({ tipo: 'img', imagem: img, manter: true }); });
+                const g = gruposDeImagens(q);
+                g.acima.forEach(function (img) { doItem.push({ tipo: 'img', imagem: img, manter: true }); });
+                const pars = g.pars;
+                if (g.lado) doItem.push({ tipo: 'lado', imagem: g.lado, prefixo: [], pars: pars.filter(function (p) { return !imagemDoParagrafo(q, p); }), classe: 'q-par texto-motivador', manter: true });
+                else pars.forEach(function (p) {
+                    const img = imagemDoParagrafo(q, p);
+                    if (img) doItem.push({ tipo: 'img', imagem: img, manter: true });
+                    else doItem.push({ tipo: 'par', classe: 'q-par texto-motivador', palavras: Texto.palavras(p), manter: true });
+                });
+                g.abaixo.forEach(function (img) { doItem.push({ tipo: 'img', imagem: img, manter: true }); });
                 /* o "TEXTO II" nunca fica sozinho no pé da página: quando abre com
                    uma imagem, vai junto dela, no mesmo bloco */
                 if (doItem.length && doItem[0].tipo === 'img') doItem[0].titulo = tituloTexto;
@@ -295,6 +296,26 @@
             meus.push({ tipo: 'folha-redacao', titulo: 'FOLHA DE REDAÇÃO', linhas: linhas, novaPagina: true });
         });
         meus.forEach(function (b) { b.larga = true; b.questao = null; fila.push(b); });
+    }
+
+    /* As imagens da questão por lugar. As chamadas no texto ("[imagem 2]")
+       saem no meio do enunciado e ficam fora de acima/ao lado/abaixo. */
+    function gruposDeImagens(q) {
+        const noMeio = Modelos.imagensNoMeio(q);
+        const imagens = (q.imagens || []).filter(function (i) { return i && i.src && noMeio.indexOf(i) === -1; });
+        const lado = imagens.filter(function (i) { return i.posicao === 'lado'; })[0] || null;
+        return {
+            acima: imagens.filter(function (i) { return i.posicao === 'acima'; }),
+            lado: lado,
+            abaixo: imagens.filter(function (i) { return i !== lado && i.posicao !== 'acima'; }),
+            /* com uma imagem ao lado, a do meio vai para baixo do texto */
+            pars: Texto.paragrafos(q.enunciado)
+        };
+    }
+
+    function imagemDoParagrafo(q, p) {
+        const img = (q.imagens || [])[Modelos.imagemDaLinha(p) - 1];
+        return img && img.src ? img : null;
     }
 
     function blocos(prova, layout, disposicaoDe) {
@@ -324,10 +345,10 @@
                 if (!texto) n++;
                 const doItem = [];
                 const ref = texto ? null : n;
-                const imagens = (q.imagens || []).filter(function (i) { return i && i.src; });
-                const acima = imagens.filter(function (i) { return i.posicao === 'acima'; });
-                const lado = imagens.filter(function (i) { return i.posicao === 'lado'; })[0] || null;
-                const abaixo = imagens.filter(function (i) { return i !== lado && i.posicao !== 'acima'; });
+                const g = gruposDeImagens(q);
+                const acima = g.acima;
+                const lado = g.lado;
+                const abaixo = g.abaixo;
 
                 let prefixo = [];
                 if (!texto) {
@@ -352,11 +373,19 @@
                 acima.forEach(function (img) { doItem.push({ tipo: 'img', imagem: img, manter: true }); });
 
                 if (lado) {
-                    doItem.push({ tipo: 'lado', imagem: lado, prefixo: prefixo, pars: pars, classe: classePar, manter: true });
+                    doItem.push({ tipo: 'lado', imagem: lado, prefixo: prefixo, pars: pars.filter(function (p) { return !imagemDoParagrafo(q, p); }), classe: classePar, manter: true });
                 } else {
                     if (!pars.length && prefixo.length) pars.push('');
                     pars.forEach(function (p, i) {
-                        const palavras = (i === 0 ? prefixo : []).concat(Texto.palavras(p));
+                        const img = imagemDoParagrafo(q, p);
+                        if (img) {
+                            /* "01. (Fonte)" não espera a imagem: sai antes, numa linha própria */
+                            if (prefixo.length) { doItem.push({ tipo: 'par', classe: classePar, palavras: prefixo, manter: true }); prefixo = []; }
+                            doItem.push({ tipo: 'img', imagem: img, manter: true });
+                            return;
+                        }
+                        const palavras = prefixo.concat(Texto.palavras(p));
+                        prefixo = [];
                         if (!palavras.length) return;
                         doItem.push({ tipo: 'par', classe: classePar, palavras: palavras, manter: i === pars.length - 1 });
                     });
@@ -606,6 +635,17 @@
             if (indice >= colunas.length) abrirFolha();
         }
 
+        /* Passa para a coluna seguinte levando o título (da seção ou da
+           questão) que ficaria sozinho no pé desta, sem o conteúdo dele. */
+        function levarTitulo(coluna) {
+            const ultimo = coluna.lastElementChild;
+            const titulo = ultimo && ultimo !== coluna.firstElementChild &&
+                /(^|\s)(secao-titulo|q-titulo|mot-titulo|prop-titulo)(\s|$)/.test(ultimo.className) ? ultimo : null;
+            if (titulo) coluna.removeChild(titulo);
+            avancar();
+            if (titulo) colunas[indice].appendChild(titulo);
+        }
+
         abrirFolha();
         /* todas as colunas têm a mesma largura: a da primeira serve de régua */
         const regua = colunas[0];
@@ -629,9 +669,27 @@
                 if (!transborda(coluna) && (vazia || sobra(coluna) >= reserva)) break;
 
                 if (!transborda(coluna)) {
-                    /* coube, mas ficaria sozinho no pé da coluna */
+                    /* coube, mas ficaria sozinho no pé da coluna. Um parágrafo
+                       se parte: o fim dele desce junto com o que vem depois, e
+                       o espaço acima não fica em branco (era o que acontecia com
+                       a instrução do código logo abaixo do título da seção). */
+                    if (bloco.palavras) {
+                        /* as últimas linhas (o mínimo que der: uma, duas ou
+                           três) descem e abrem a coluna seguinte */
+                        const livre = sobra(coluna);
+                        let resto = null;
+                        for (let linhas = 1; linhas <= 3 && !resto; linhas++) {
+                            elemento.innerHTML = Texto.palavrasHtml(bloco.palavras);
+                            const folga = el('div');
+                            folga.style.height = (livre + linhaPx * linhas) + 'px';
+                            coluna.appendChild(folga);
+                            resto = partir(elemento, bloco, coluna, linhaPx);
+                            coluna.removeChild(folga);
+                        }
+                        if (resto) { bloco = resto; avancar(); continue; }
+                    }
                     coluna.removeChild(elemento);
-                    avancar();
+                    levarTitulo(coluna);
                     continue;
                 }
                 if (bloco.palavras && sobra(coluna) + elemento.offsetHeight > linhaPx * 2) {
@@ -645,7 +703,7 @@
                     break;
                 }
                 coluna.removeChild(elemento);
-                avancar();
+                levarTitulo(coluna);
             }
         }
 

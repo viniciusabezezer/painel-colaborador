@@ -6,7 +6,9 @@
 
    Cada linha do campo é um parágrafo. Um marcador só vale quando tem par na
    mesma linha; sozinho, sai como foi digitado (um "~5 cm" continua "~5 cm").
-   Para um asterisco de verdade: \*. */
+   Para um asterisco de verdade: \*. Asterisco entre espaços ("2 * 3") é
+   conta, não itálico. O expoente também vale sem fechar, para o que vem
+   colado no ^: x^2 + y^2, 10^-3, 2^(n+1). */
 (function (global) {
     'use strict';
 
@@ -24,25 +26,62 @@
         });
     }
 
-    /* Acha a marca que abre mais cedo e que tem par adiante. */
+    const BRANCO = /\s/;
+    /* letra ou algarismo de um expoente sem par: x^2, 10^-3, e^x */
+    const EXPOENTE_SOLTO = /^[-−+]?[0-9A-Za-zÀ-ÖØ-öø-ÿ]+/;
+    const EXPOENTE_PARENTESES = /^\(([^()\s]+)\)/;
+
+    function encostaEmAsterisco(texto, i) {
+        return texto[i + 1] === '*' || texto[i - 1] === '*';
+    }
+
+    /* "2 * 3": asterisco com espaço depois não abre itálico (nem "**" negrito). */
+    function abreValido(texto, i, abre) {
+        if (abre === '*' && encostaEmAsterisco(texto, i)) return false;
+        const depois = texto[i + abre.length];
+        if (depois === undefined) return false;
+        if ((abre === '*' || abre === '**') && BRANCO.test(depois)) return false;
+        return true;
+    }
+
+    /* Onde fecha a marca aberta em i (-1: não fecha). Itálico e negrito não
+       fecham logo depois de um espaço; o expoente x^2^ não tem espaço dentro
+       (em "x^2 + y^2" cada ^ vale sozinho). */
+    function fechamento(texto, i, abre) {
+        let j = texto.indexOf(abre, i + abre.length);
+        while (j !== -1) {
+            if (abre === '^' && BRANCO.test(texto.slice(i + 1, j))) return -1;
+            const ok = j > i + abre.length &&
+                !(abre === '*' && encostaEmAsterisco(texto, j)) &&
+                !((abre === '*' || abre === '**') && BRANCO.test(texto[j - 1]));
+            if (ok) return j;
+            j = texto.indexOf(abre, j + 1);
+        }
+        return -1;
+    }
+
+    /* Acha a marca que abre mais cedo e que tem par adiante. O ^ sem par
+       ainda vale para o que vem colado nele: x^2, 10^-3, 2^(n+1). */
     function proximaMarca(texto, desde) {
         let melhor = null;
         MARCAS.forEach(function (marca) {
             let i = texto.indexOf(marca.abre, desde);
-            while (i !== -1) {
-                /* "*" não pode ser metade de um "**". */
-                const dupla = marca.abre === '*' && (texto[i + 1] === '*' || texto[i - 1] === '*');
-                if (!dupla) {
-                    let fim = texto.indexOf(marca.abre, i + marca.abre.length);
-                    while (fim !== -1 && marca.abre === '*' && (texto[fim + 1] === '*' || texto[fim - 1] === '*')) {
-                        fim = texto.indexOf(marca.abre, fim + 1);
+            while (i !== -1 && (!melhor || i < melhor.inicio)) {
+                if (abreValido(texto, i, marca.abre)) {
+                    const fim = fechamento(texto, i, marca.abre);
+                    if (fim !== -1) {
+                        melhor = { estilo: marca.estilo, inicio: i, de: i + marca.abre.length, ate: fim, depois: fim + marca.abre.length };
+                        return;
                     }
-                    if (fim > i + marca.abre.length && (!melhor || i < melhor.inicio)) {
-                        melhor = { marca: marca, inicio: i, fim: fim };
+                    if (marca.abre === '^') {
+                        const resto = texto.slice(i + 1);
+                        const par = EXPOENTE_PARENTESES.exec(resto);
+                        const solto = par ? null : EXPOENTE_SOLTO.exec(resto);
+                        if (par) { melhor = { estilo: 'sup', inicio: i, de: i + 2, ate: i + 1 + par[0].length - 1, depois: i + 1 + par[0].length }; return; }
+                        if (solto) { melhor = { estilo: 'sup', inicio: i, de: i + 1, ate: i + 1 + solto[0].length, depois: i + 1 + solto[0].length }; return; }
                     }
-                    break;
                 }
-                i = texto.indexOf(marca.abre, i + 2);
+                i = texto.indexOf(marca.abre, i + 1);
             }
         });
         return melhor;
@@ -54,9 +93,8 @@
             const achada = proximaMarca(texto, pos);
             if (!achada) break;
             if (achada.inicio > pos) saida.push({ t: texto.slice(pos, achada.inicio), s: estilos });
-            const dentro = texto.slice(achada.inicio + achada.marca.abre.length, achada.fim);
-            trechos(dentro, estilos.concat(achada.marca.estilo), saida);
-            pos = achada.fim + achada.marca.abre.length;
+            trechos(texto.slice(achada.de, achada.ate), estilos.concat(achada.estilo), saida);
+            pos = achada.depois;
         }
         if (pos < texto.length) saida.push({ t: texto.slice(pos), s: estilos });
         return saida;

@@ -435,6 +435,10 @@
        Se a frase for curta demais, a soma fecha o enunciado. */
     function inserirSoma(enunciado, expr) {
         const texto = String(enunciado || '');
+        /* imagem no meio do texto ("[imagem 1]") abrindo o enunciado: a soma
+           vai para a primeira frase depois dela */
+        const imagens = /^(?:[ \t]*\[\s*imagem\s+\d{1,2}\s*\][ \t]*\n)+/i.exec(texto);
+        if (imagens) return imagens[0] + inserirSoma(texto.slice(imagens[0].length), expr);
         const nl = texto.indexOf('\n');
         const linha = nl === -1 ? texto : texto.slice(0, nl);
         const depoisPar = nl === -1 ? '' : texto.slice(nl);

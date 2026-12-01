@@ -298,6 +298,42 @@
         };
     }
 
+    /* Imagem no meio do enunciado: uma linha só com "[imagem 2]" põe ali, entre
+       os parágrafos, a 2ª imagem da questão. A imagem chamada assim não sai
+       mais acima, abaixo nem ao lado: sai no lugar da marca. */
+    const MARCA_IMAGEM = /^\[\s*imagem\s+(\d{1,2})\s*\]$/i;
+
+    function marcaImagem(n) { return '[imagem ' + n + ']'; }
+
+    /* O número da imagem que a linha chama (1, 2...), ou 0 se não é marca. */
+    function imagemDaLinha(linha) {
+        const m = MARCA_IMAGEM.exec(String(linha || '').trim());
+        return m ? Number(m[1]) : 0;
+    }
+
+    /* As imagens (objetos) que o enunciado põe no meio do texto. */
+    function imagensNoMeio(q) {
+        const imagens = q.imagens || [];
+        const saida = [];
+        String(q.enunciado || '').split(/\r?\n/).forEach(function (l) {
+            const img = imagens[imagemDaLinha(l) - 1];
+            if (img && saida.indexOf(img) === -1) saida.push(img);
+        });
+        return saida;
+    }
+
+    /* Tira a imagem i (0, 1...) da questão: a marca dela sai do enunciado e as
+       marcas das seguintes são renumeradas. */
+    function tirarImagem(q, i) {
+        q.imagens.splice(i, 1);
+        q.enunciado = String(q.enunciado || '').split('\n').reduce(function (linhas, l) {
+            const n = imagemDaLinha(l);
+            if (n === i + 1) return linhas;
+            linhas.push(n > i + 1 ? marcaImagem(n - 1) : l);
+            return linhas;
+        }, []).join('\n');
+    }
+
     /* Provas guardadas por versões antigas do app: uma imagem só (q.imagem)
        vira a lista de imagens; campos novos ganham o valor padrão. */
     function normalizarQuestao(q) {
@@ -536,6 +572,10 @@
         secaoDeRedacao: secaoDeRedacao,
         numeroRomano: numeroRomano,
         normalizarQuestao: normalizarQuestao,
+        marcaImagem: marcaImagem,
+        imagemDaLinha: imagemDaLinha,
+        imagensNoMeio: imagensNoMeio,
+        tirarImagem: tirarImagem,
         normalizarProva: normalizarProva,
         escolher: escolher,
         COMPONENTES: COMPONENTES,
