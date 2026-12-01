@@ -272,3 +272,54 @@ test('margens mínimas de 0,5 cm por padrão, ajustáveis em toda prova', () => 
     p.ajustes.margemCm = 1;
     assert.equal(Modelos.layoutDaProva(p).margemCm, 1);
 });
+
+/* ===== símbolos da Matemática ===== */
+
+const Simbolos = require(path.join(js, 'simbolos.js'));
+const Codigo = require(path.join(js, 'codigo.js'));
+
+test('expoente sem fechar vale para o que vem colado no ^', () => {
+    assert.equal(Texto.html('x^2 + y^2 = r^2'), 'x<sup>2</sup> + y<sup>2</sup> = r<sup>2</sup>');
+    assert.equal(Texto.html('2^(n+1) e 10^-3'), '2<sup>n+1</sup> e 10<sup>-3</sup>');
+    assert.equal(Texto.html('x^2^ e H~2~O'), 'x<sup>2</sup> e H<sub>2</sub>O');
+    assert.equal(Texto.html('a^b c^'), 'a<sup>b</sup> c^', 'expoente com espaço dentro não é par');
+});
+
+test('asterisco entre espaços é conta, não itálico; símbolos passam inteiros', () => {
+    assert.equal(Texto.html('2 * 3 * 4 = 24'), '2 * 3 * 4 = 24');
+    assert.equal(Texto.html('a *b* c'), 'a <em>b</em> c');
+    assert.equal(Texto.html('5! = 120, π ≈ 3,14, x ≤ √2, A ∩ B = ∅'), '5! = 120, π ≈ 3,14, x ≤ √2, A ∩ B = ∅');
+});
+
+test('atalhos \\nome viram o símbolo, só os conhecidos e terminados', () => {
+    assert.equal(Simbolos.converterAtalhos('\\pi r e x \\leq 3, \\R e \\infty'), 'π r e x ≤ 3, ℝ e ∞');
+    assert.equal(Simbolos.converterAtalhos('nota 5\\* e \\foo'), 'nota 5\\* e \\foo');
+    assert.equal(Simbolos.converterCompletos('a \\int b \\in'), 'a ∫ b \\in', 'o último ainda está sendo digitado');
+});
+
+test('fonte Symbol do Word vira o caractere de verdade', () => {
+    assert.equal(Simbolos.deFonteSymbol('p'), 'π');
+    assert.equal(Simbolos.deFonteSymbol('£³¹'), '≤≥≠');
+    assert.equal(Simbolos.semAreaPrivada('valor  e  2'), 'valor π e √ 2');
+});
+
+/* ===== imagem no meio do enunciado ===== */
+
+test('[imagem N] numa linha chama a imagem para o meio do texto', () => {
+    const q = Modelos.novaQuestao('objetiva', 5);
+    const a = { id: 'a', src: 'data:a' }, b = { id: 'b', src: 'data:b' }, c = { id: 'c', src: 'data:c' };
+    q.imagens = [a, b, c];
+    q.enunciado = 'Observe.\n[imagem 1]\nTexto.\n[ Imagem 3 ]\nFim [imagem 2] não vale no meio da frase.';
+    assert.equal(Modelos.imagemDaLinha('[imagem 12]'), 12);
+    assert.equal(Modelos.imagemDaLinha('veja [imagem 1]'), 0);
+    assert.deepEqual(Modelos.imagensNoMeio(q), [a, c]);
+    Modelos.tirarImagem(q, 0);
+    assert.deepEqual(q.imagens, [b, c]);
+    assert.equal(q.enunciado, 'Observe.\nTexto.\n[imagem 2]\nFim [imagem 2] não vale no meio da frase.');
+});
+
+test('a soma do código não cai dentro da linha [imagem N]', () => {
+    const saida = Codigo.inserirSoma('[imagem 1]\nObserve com atenção a figura acima e responda à pergunta.', '2 + 3');
+    assert.ok(saida.startsWith('[imagem 1]\n'));
+    assert.ok(saida.indexOf('2 + 3') > 11);
+});

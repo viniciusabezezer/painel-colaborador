@@ -35,7 +35,7 @@
         ['linha', 'Todas numa linha']
     ];
     const NOMES_DISPOSICAO = { lista: 'uma por linha', duas: 'duas por linha', linha: 'todas numa linha' };
-    const POSICOES = [['abaixo', 'Abaixo do texto'], ['acima', 'Acima do texto'], ['lado', 'Ao lado do texto']];
+    const POSICOES = [['abaixo', 'Abaixo do texto'], ['acima', 'Acima do texto'], ['lado', 'Ao lado do texto'], ['meio', 'No meio do texto']];
 
     function el(tag, classe, html) {
         const e = document.createElement(tag);
@@ -633,6 +633,10 @@
         const tecla = e.key.toLowerCase();
         if ((e.ctrlKey || e.metaKey) && (tecla === 'b' || tecla === 'i')) { e.preventDefault(); aplicarMarca(this, tecla); }
     });
+    document.querySelectorAll('[data-simbolos-ins]').forEach(function (b) {
+        b.addEventListener('mousedown', function (e) { e.preventDefault(); });
+        b.addEventListener('click', function () { abrirPaleta(b, $('ins-texto')); });
+    });
     document.querySelectorAll('[data-fmt-ins]').forEach(function (b) {
         b.addEventListener('mousedown', function (e) { e.preventDefault(); });
         b.addEventListener('click', function () { aplicarMarca($('ins-texto'), b.dataset.fmtIns); });
@@ -783,6 +787,7 @@
             '<button type="button" data-fmt="i" title="Itálico (Ctrl+I)"><i>I</i></button>' +
             '<button type="button" data-fmt="sub" title="Índice (H₂O)">x<sub>2</sub></button>' +
             '<button type="button" data-fmt="sup" title="Expoente (x²)">x<sup>2</sup></button>' +
+            '<button type="button" data-simbolos title="Símbolos da Matemática: π, √, ≤, ∞, ×, ∈... (ou digite \\pi, \\sqrt, \\leq e espaço)">Σ</button>' +
             '</div>';
     }
 
@@ -791,10 +796,13 @@
     }
 
     function imagensHtml(q) {
-        const lista = (q.imagens || []).map(function (img) {
+        const noMeio = Modelos.imagensNoMeio(q);
+        const lista = (q.imagens || []).map(function (img, i) {
+            const meio = noMeio.indexOf(img) !== -1;
             return '<div class="img-item" data-img="' + img.id + '"><img src="' + img.src + '" alt="">' +
                 '<div class="img-controles">' +
-                '<label>Posição<select data-campo="img-posicao">' + opcoesHtml(POSICOES, img.posicao) + '</select></label>' +
+                '<label>Posição<select data-campo="img-posicao">' + opcoesHtml(POSICOES, meio ? 'meio' : img.posicao) + '</select></label>' +
+                (meio ? '<small class="img-marca">sai onde está a linha <code>' + Modelos.marcaImagem(i + 1) + '</code> no texto</small>' : '') +
                 controleTamanho('img-largura', img.largura || 100) +
                 '</div><button type="button" class="icone icone--perigo" data-acao="img-remover" title="Tirar a imagem">✕</button></div>';
         }).join('');
@@ -1055,7 +1063,7 @@
         } else if (campo === 'img-largura' || campo === 'img-posicao') {
             const img = imagemDoElemento(qel, e.target).img;
             if (campo === 'img-largura') { img.largura = Number(e.target.value); e.target.nextElementSibling.textContent = img.largura + '%'; }
-            else img.posicao = e.target.value;
+            else if (posicionarImagem(q, img, e.target.value)) { desenharSecoes(); }
         } else if (campo === 'alt-img-largura') {
             const i = Number(e.target.closest('[data-i]').dataset.i);
             q.altImagens[i].largura = Number(e.target.value);
@@ -1065,6 +1073,41 @@
             atualizarResumo(qel, q);
         }
         mudou();
+    }
+
+    /* "No meio do texto" põe no enunciado uma linha "[imagem N]": onde estava
+       o cursor do enunciado, ou depois do primeiro parágrafo. As outras
+       posições tiram essa linha. Devolve true se o enunciado mudou. */
+    function posicionarImagem(q, img, posicao) {
+        const n = q.imagens.indexOf(img) + 1;
+        const linhas = String(q.enunciado || '').split('\n');
+        const tem = linhas.some(function (l) { return Modelos.imagemDaLinha(l) === n; });
+        if (posicao !== 'meio') {
+            img.posicao = posicao;
+            if (!tem) return false;
+            q.enunciado = linhas.filter(function (l) { return Modelos.imagemDaLinha(l) !== n; }).join('\n');
+            return true;
+        }
+        if (tem) return false;
+        const texto = String(q.enunciado || '');
+        const campo = caixaSecoes.querySelector('[data-q="' + q.id + '"] textarea[data-campo="enunciado"]');
+        let onde;
+        if (campo && campo === ultimoCampoTexto && campo.value === texto) {
+            onde = campo.selectionStart;
+            /* no meio de uma linha, a imagem entra depois dela */
+            const fimLinha = texto.indexOf('\n', onde);
+            if (onde > 0 && texto[onde - 1] !== '\n') onde = fimLinha === -1 ? texto.length : fimLinha;
+        } else {
+            /* sem cursor no enunciado: depois do primeiro parágrafo (e das
+               imagens que já estejam logo abaixo dele) */
+            let i = 1;
+            while (i < linhas.length && Modelos.imagemDaLinha(linhas[i])) i++;
+            onde = linhas.slice(0, i).join('\n').length;
+        }
+        const antes = texto.slice(0, onde).replace(/\n+$/, '');
+        const depois = texto.slice(onde).replace(/^\n+/, '');
+        q.enunciado = [antes, Modelos.marcaImagem(n), depois].filter(function (p) { return p !== ''; }).join('\n');
+        return true;
     }
 
     caixaSecoes.addEventListener('input', aoEditarQuestao);
@@ -1116,6 +1159,87 @@
             aplicarMarca(e.target, tecla);
         }
     });
+
+    /* ----- símbolos da Matemática: paleta Σ e atalhos \\pi ----- */
+
+    const Simbolos = window.MontarSimbolos;
+    const paleta = document.createElement('div');
+    paleta.className = 'paleta-simbolos';
+    paleta.hidden = true;
+    paleta.setAttribute('role', 'dialog');
+    paleta.setAttribute('aria-label', 'Símbolos da Matemática');
+    paleta.innerHTML = Simbolos.GRUPOS.map(function (g) {
+        return '<div class="paleta-grupo"><div class="paleta-titulo">' + esc(g.nome) + '</div><div class="paleta-grade">' +
+            g.itens.map(function (it) {
+                /* acento que vai sobre a letra anterior aparece sobre um x */
+                const mostra = /[\u0300-\u036f\u20d0-\u20ff]/.test(it[0]) ? 'x' + it[0] : it[0];
+                const dica = it[1] + (it[2] ? ' — atalho: \\' + it[2] : '');
+                return '<button type="button" data-simbolo="' + esc(it[0]) + '" title="' + esc(dica) + '" aria-label="' + esc(it[1]) + '">' + esc(mostra) + '</button>';
+            }).join('') + '</div></div>';
+    }).join('') +
+        '<p class="paleta-dica">Também dá para digitar: <code>\\pi</code>, <code>\\sqrt</code>, <code>\\leq</code>, <code>\\infty</code>… e espaço. ' +
+        'Expoente: <code>x^2</code> ou <code>2^(n+1)</code>; índice: <code>H~2~O</code>.</p>';
+    document.body.appendChild(paleta);
+    let campoDaPaleta = null;
+
+    function abrirPaleta(botao, campo) {
+        if (!paleta.hidden && campoDaPaleta === campo) { fecharPaleta(); return; }
+        campoDaPaleta = campo;
+        paleta.hidden = false;
+        const r = botao.getBoundingClientRect();
+        const largura = paleta.offsetWidth;
+        const esquerda = Math.max(8, Math.min(window.innerWidth - largura - 8, r.right - largura));
+        let topo = r.bottom + 6;
+        if (topo + paleta.offsetHeight > window.innerHeight - 8) topo = Math.max(8, r.top - paleta.offsetHeight - 6);
+        paleta.style.left = (esquerda + window.scrollX) + 'px';
+        paleta.style.top = (topo + window.scrollY) + 'px';
+    }
+    function fecharPaleta() { paleta.hidden = true; campoDaPaleta = null; }
+
+    /* o botão não rouba o foco (nem a seleção) da caixa de texto */
+    paleta.addEventListener('mousedown', function (e) { e.preventDefault(); });
+    paleta.addEventListener('click', function (e) {
+        const b = e.target.closest('[data-simbolo]');
+        if (!b || !campoDaPaleta) return;
+        const campo = campoDaPaleta;
+        if (campo.disabled || campo.readOnly) return;
+        campo.focus();
+        campo.setRangeText(b.dataset.simbolo, campo.selectionStart, campo.selectionEnd, 'end');
+        campo.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    document.addEventListener('mousedown', function (e) {
+        if (!paleta.hidden && !paleta.contains(e.target) && !e.target.closest('[data-simbolos],[data-simbolos-ins]')) fecharPaleta();
+    });
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && !paleta.hidden) fecharPaleta();
+    });
+    caixaSecoes.addEventListener('click', function (e) {
+        const b = e.target.closest('[data-simbolos]');
+        if (!b) return;
+        const qel = b.closest('[data-q]');
+        const campo = (ultimoCampoTexto && qel.contains(ultimoCampoTexto)) ? ultimoCampoTexto : qel.querySelector('textarea[data-campo="enunciado"]');
+        if (campo) abrirPaleta(b, campo);
+    });
+    caixaSecoes.addEventListener('mousedown', function (e) {
+        if (e.target.closest('[data-simbolos]')) e.preventDefault();
+    });
+
+    /* Atalhos digitados: "\\pi" seguido de espaço vira "π ". Vale também para
+       um trecho colado ou ditado de uma vez. Roda na captura, antes de quem
+       guarda o texto, para já guardar o símbolo. */
+    document.addEventListener('input', function (e) {
+        const campo = e.target;
+        if (!(campo.tagName === 'TEXTAREA' || (campo.tagName === 'INPUT' && campo.type === 'text'))) return;
+        if (!/^insert/.test(e.inputType || '') || campo.readOnly) return;
+        if (campo.selectionStart !== campo.selectionEnd) return;
+        const cursor = campo.selectionStart;
+        /* colado chega sem e.data: aí olha o campo inteiro até o cursor */
+        const inicio = e.data ? Math.max(0, cursor - e.data.length - 40) : 0;
+        const trecho = campo.value.slice(inicio, cursor);
+        const novo = Simbolos.converterCompletos(trecho);
+        if (novo === trecho) return;
+        campo.setRangeText(novo, inicio, cursor, 'end');
+    }, true);
 
     /* ----- imagens: colar, arrastar, escolher ----- */
 
@@ -1321,7 +1445,8 @@
             desenharSecoes();
         } else if (acao === 'img-remover') {
             const img = imagemDoElemento(qel, botao).img;
-            achado.questao.imagens = achado.questao.imagens.filter(function (i) { return i !== img; });
+            /* a linha "[imagem N]" dela sai do texto, e as seguintes se renumeram */
+            Modelos.tirarImagem(achado.questao, achado.questao.imagens.indexOf(img));
             desenharSecoes();
         } else if (acao === 'alt-img-remover') {
             achado.questao.altImagens[Number(botao.closest('[data-i]').dataset.i)] = null;
