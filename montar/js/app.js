@@ -2602,7 +2602,12 @@
     $('lista-area').addEventListener('click', async function (e) {
         const b = e.target.closest('[data-apagar-area]');
         if (!b) return;
-        if (!confirm('Apagar esta prova da área para todos os professores? As questões dela somem junto. Não dá para desfazer.')) return;
+        const linha = b.closest('.prova-linha');
+        const forte = linha && linha.querySelector('.info strong');
+        const titulo = forte ? forte.textContent.replace(/^\S+\s/, '').trim() : 'esta prova';
+        if (!confirm('Apagar "' + titulo + '" para todos os professores?\n\nEla some das listas de todos e vai para a lixeira: só a Gestão consegue trazer de volta, em até 30 dias. Este apagamento fica registrado com o seu nome.')) return;
+        const digitado = prompt('Para confirmar, digite APAGAR:');
+        if (digitado === null || digitado.trim().toUpperCase() !== 'APAGAR') { alert('Nada foi apagado.'); return; }
         try { await Nuvem.apagarProva(b.dataset.apagarArea); desenharArea(); }
         catch (erro) { alert(Nuvem.mensagem(erro)); }
     });
