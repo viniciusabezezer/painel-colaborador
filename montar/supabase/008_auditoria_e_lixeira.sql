@@ -1,7 +1,7 @@
 -- Auditoria permanente de apagamentos e lixeira para as provas da área.
 --
--- NÃO foi aplicado em produção. Rode este arquivo uma vez no SQL Editor do
--- projeto MapaDeAulas (yncpicdkrntvwfdxrvab), depois das migrações 001 a 007.
+-- Rode uma vez no projeto MapaDeAulas (yncpicdkrntvwfdxrvab), depois das
+-- migrações 001 a 007. Precisa da 003 (montador_pode_ver_prova).
 -- É seguro rodar de novo (idempotente).
 --
 -- Por quê: até aqui, apagar uma prova (ou uma seção, ou uma questão) era um
@@ -120,9 +120,9 @@ alter table public.montador_provas add column if not exists apagada_em timestamp
 alter table public.montador_provas add column if not exists apagada_por uuid;
 
 -- quem está na lixeira não aparece para ninguém (a Gestão usa montador_lixeira())
-drop policy if exists "ver provas" on public.montador_provas;
-create policy "ver provas" on public.montador_provas for select to authenticated
-    using (apagada_em is null and montador_priv.montador_pode_ver(id));
+-- (mantém a regra da migração 003, que lê a área da própria linha, e só soma o filtro)
+alter policy "ver provas" on public.montador_provas
+    using (apagada_em is null and montador_priv.montador_pode_ver_prova(id, componente));
 
 -- DELETE vira "mandar para a lixeira". Só passa o DELETE de verdade quando vem
 -- de montador_esvaziar_lixeira (que liga a chave abaixo só dentro da função).
