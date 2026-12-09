@@ -70,7 +70,7 @@
     /* ===================== telas ===================== */
 
     function mostrar(tela) {
-        ['inicio', 'editor', 'modelo', 'entrar', 'admin', 'convite'].forEach(function (t) { $('tela-' + t).hidden = t !== tela; });
+        ['inicio', 'editor', 'modelo', 'entrar', 'admin', 'config', 'convite'].forEach(function (t) { $('tela-' + t).hidden = t !== tela; });
         document.body.dataset.tela = tela;
         window.scrollTo(0, 0);
     }
@@ -87,6 +87,7 @@
         if (partes[0] === 'entrar') { prova = null; abrirEntrar(); return; }
         if (partes[0] === 'convite') { prova = null; abrirConvite(partes[1] ? decodeURIComponent(partes.slice(1).join('/')) : ''); return; }
         if (partes[0] === 'admin') { prova = null; abrirAdmin(); return; }
+        if (partes[0] === 'config') { prova = null; abrirConfig(); return; }
         if (partes[0] === 'prova' && partes[1]) {
             const achada = await Armazem.obter(decodeURIComponent(partes[1]));
             if (!achada) { location.hash = '#/'; return; }
@@ -2528,7 +2529,7 @@
         }
         caixa.innerHTML = '<span class="conta-nome">' + esc(p.nome) + '<small>' + esc(NOMES_PAPEL[p.papel] || p.papel) +
             (p.area ? ' · ' + esc(NOMES_AREA[p.area] || p.area) : '') + '</small></span>' +
-            (p.papel === 'gestao' ? '<a class="btn btn--pequeno" href="#/admin">Professores</a>' : '') +
+            (p.papel === 'gestao' ? '<a class="btn btn--pequeno" href="#/admin">Professores</a><a class="btn btn--pequeno" href="#/config">Configuração</a>' : '') +
             '<button type="button" class="btn btn--pequeno" id="conta-senha">Trocar senha</button>' +
             '<button type="button" class="btn btn--pequeno" id="conta-sair">Sair</button>';
         $('conta-sair').onclick = async function () { await Nuvem.sair(); desenharInicio(); };
@@ -2784,6 +2785,127 @@
         $('convite-painel').hidden = true;
         await desenharProfessores();
     }
+
+    /* ===================== configuração: lixeira e auditoria (gestão) ===================== */
+
+    const NOMES_ACAO = { apagou: 'Apagou', lixeira: 'Mandou para a lixeira', restaurou: 'Restaurou', esvaziou: 'Esvaziou a lixeira' };
+    const NOMES_TABELA = { montador_provas: 'prova', montador_secoes: 'seção', montador_questoes: 'questão', montador_comentarios: 'comentário', montador_perfis: 'conta' };
+    const POR_PAGINA_AUDITORIA = 100;
+    let limiteAuditoria = POR_PAGINA_AUDITORIA;
+    let auditoriaLinhas = [];
+
+    function resumoRegistro(a) {
+        const d = a.anterior || {};
+        if (a.acao === 'esvaziou') return (d.provas_apagadas_de_vez || 0) + ' prova(s) apagada(s) de vez (prazo de ' + (d.prazo_dias || 30) + ' dias)';
+        if (!a.anterior) return 'Restaurada: ' + (NOMES_TABELA[a.tabela] || a.tabela);
+        if (a.tabela === 'montador_questoes') {
+            const dados = d.dados || {};
+            const texto = String(dados.enunciado || '').replace(/\s+/g, ' ').trim();
+            return 'Questão ' + (typeof d.ordem === 'number' ? (d.ordem + 1) + ' ' : '') + (texto ? '— “' + (texto.length > 140 ? texto.slice(0, 140) + '…' : texto) + '”' : '(sem texto)');
+        }
+        if (a.tabela === 'montador_comentarios') return 'Comentário: “' + String(d.texto || '').slice(0, 140) + '”';
+        if (a.tabela === 'montador_perfis') return 'Conta de ' + (d.nome || '?') + ' (' + (d.papel || '') + ')';
+        return (a.tabela === 'montador_secoes' ? 'Seção ' : 'Prova ') + '“' + (d.titulo || 'sem título') + '”';
+    }
+
+    function dataHora(iso) {
+        const d = new Date(iso);
+        return isNaN(d) ? '' : d.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+    }
+
+    async function abrirConfig() {
+        const p = Nuvem.perfil();
+        if (!p) { location.hash = '#/entrar'; return; }
+        if (p.papel !== 'gestao') { location.hash = '#/'; return; }
+        mostrar('config');
+        document.title = 'Configuração — Montador de Provas da Malu';
+        limiteAuditoria = POR_PAGINA_AUDITORIA;
+        $('lixeira-ok').hidden = true;
+        await Promise.all([desenharLixeira(), desenharAuditoria()]);
+    }
+
+    async function desenharLixeira() {
+        const destino = $('lista-lixeira');
+        $('lixeira-erro').hidden = true;
+        let lista;
+        try { lista = await Nuvem.lixeira(); }
+        catch (e) { destino.innerHTML = ''; $('lixeira-erro').textContent = Nuvem.mensagem(e); $('lixeira-erro').hidden = false; return; }
+        destino.innerHTML = '';
+        if (!lista.length) { destino.appendChild(el('p', 'vazio', 'A lixeira está vazia.')); return; }
+        lista.forEach(function (x) {
+            const dias = Math.ceil((new Date(x.apaga_de_vez_em) - Date.now()) / 86400000);
+            const prazo = dias > 0 ? 'some de vez em ' + dias + (dias === 1 ? ' dia' : ' dias') : 'prazo vencido';
+            destino.appendChild(el('div', 'prova-linha',
+                '<div class="info"><strong>' + esc(x.titulo || 'Prova da área') + '</strong><span class="meta">' +
+                esc([NOMES_AREA[x.componente] || x.componente, 'apagada por ' + (x.apagada_por || 'conta removida') + ' em ' + dataHora(x.apagada_em),
+                    x.secoes + (x.secoes === 1 ? ' seção' : ' seções') + ' · ' + x.questoes + (x.questoes === 1 ? ' questão' : ' questões'), prazo].join(' · ')) + '</span></div>' +
+                '<div class="acoes"><button type="button" class="btn btn--primary btn--pequeno" data-restaurar-prova="' + esc(x.id) + '">Restaurar</button></div>'));
+        });
+    }
+
+    $('lista-lixeira').addEventListener('click', async function (e) {
+        const b = e.target.closest('[data-restaurar-prova]');
+        if (!b) return;
+        b.disabled = true;
+        try {
+            await Nuvem.restaurarProva(b.dataset.restaurarProva);
+            $('lixeira-ok').textContent = 'Prova restaurada. Ela voltou para as listas dos professores.';
+            $('lixeira-ok').hidden = false;
+        } catch (erro) { b.disabled = false; alert(Nuvem.mensagem(erro)); return; }
+        await Promise.all([desenharLixeira(), desenharAuditoria()]);
+    });
+
+    $('lixeira-esvaziar').onclick = async function () {
+        if (!confirm('Apagar DE VEZ as provas que estão na lixeira há mais de 30 dias?\n\nIsso não tem volta. As provas com menos de 30 dias não são tocadas.')) return;
+        try {
+            const n = await Nuvem.esvaziarLixeira(30);
+            $('lixeira-ok').textContent = n ? n + (n === 1 ? ' prova apagada de vez.' : ' provas apagadas de vez.') : 'Nenhuma prova passou de 30 dias na lixeira.';
+            $('lixeira-ok').hidden = false;
+        } catch (erro) { alert(Nuvem.mensagem(erro)); return; }
+        await Promise.all([desenharLixeira(), desenharAuditoria()]);
+    };
+
+    async function desenharAuditoria() {
+        const destino = $('lista-auditoria');
+        $('aud-erro').hidden = true;
+        try { auditoriaLinhas = await Nuvem.auditoria({ acao: $('aud-acao').value, limite: limiteAuditoria }); }
+        catch (e) { destino.innerHTML = ''; $('aud-erro').textContent = Nuvem.mensagem(e); $('aud-erro').hidden = false; return; }
+        pintarAuditoria();
+    }
+
+    function pintarAuditoria() {
+        const destino = $('lista-auditoria');
+        const termo = normalizar($('aud-busca').value);
+        const lista = auditoriaLinhas.filter(function (a) {
+            return !termo || normalizar([a.usuario_nome, a.usuario_papel, resumoRegistro(a), a.ip, a.aparelho].join(' ')).indexOf(termo) !== -1;
+        });
+        destino.innerHTML = '';
+        $('aud-resumo').textContent = auditoriaLinhas.length + ' registro(s) carregado(s)' + (termo ? ', ' + lista.length + ' na busca' : '') + '.';
+        $('aud-mais').hidden = auditoriaLinhas.length < limiteAuditoria;
+        if (!lista.length) { destino.appendChild(el('p', 'vazio', auditoriaLinhas.length ? 'Nada encontrado nessa busca.' : 'Nenhum registro ainda. Os apagamentos feitos a partir de agora aparecem aqui.')); return; }
+        lista.forEach(function (a) {
+            const quem = a.usuario_nome ? a.usuario_nome + ' (' + (NOMES_PAPEL[a.usuario_papel] || a.usuario_papel) + ')' : 'Sistema (acesso direto ao banco)';
+            const podeRepor = a.acao === 'apagou' && a.tabela === 'montador_questoes';
+            destino.appendChild(el('div', 'prova-linha',
+                '<div class="info"><strong>' + esc(dataHora(a.quando) + ' — ' + quem) + '</strong>' +
+                '<span class="meta">' + esc((NOMES_ACAO[a.acao] || a.acao) + ' · ' + resumoRegistro(a)) + '</span>' +
+                '<span class="meta">' + esc([a.ip ? 'IP ' + a.ip : '', a.aparelho].filter(Boolean).join(' · ')) + '</span></div>' +
+                (podeRepor ? '<div class="acoes"><button type="button" class="btn btn--pequeno" data-repor-questao="' + esc(a.id) + '">Repor questão</button></div>' : '')));
+        });
+    }
+
+    $('aud-acao').addEventListener('change', function () { limiteAuditoria = POR_PAGINA_AUDITORIA; desenharAuditoria(); });
+    $('aud-busca').addEventListener('input', pintarAuditoria);
+    $('aud-mais').onclick = function () { limiteAuditoria += POR_PAGINA_AUDITORIA; desenharAuditoria(); };
+    $('lista-auditoria').addEventListener('click', async function (e) {
+        const b = e.target.closest('[data-repor-questao]');
+        if (!b) return;
+        if (!confirm('Repor esta questão na seção em que estava?')) return;
+        b.disabled = true;
+        try { await Nuvem.restaurarQuestao(Number(b.dataset.reporQuestao)); alert('Questão reposta. Quem estiver com a prova aberta a vê ao recarregar.'); }
+        catch (erro) { b.disabled = false; alert(Nuvem.mensagem(erro)); return; }
+        await desenharAuditoria();
+    });
 
     async function carregarAcessos() {
         const lista = await Nuvem.acessos();

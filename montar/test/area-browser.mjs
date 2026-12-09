@@ -561,6 +561,112 @@ try {
         'no celular, o convite e os botões da lista continuam alcançáveis');
     await p.setViewportSize({ width: 1400, height: 1000 });
 
+    /* ===== apagar prova vai para a lixeira e fica registrado; a Gestão vê, restaura e repõe ===== */
+    const idAnaGestao = falso.db.montador_perfis.find((x) => x.email === 'ana@escola.test').id;
+    const idPaula = falso.db.montador_perfis.find((x) => x.email === 'paula@escola.test').id;
+    await pca.pagina.goto(`http://127.0.0.1:${PORTA}/montar/#/`);
+    await pca.pagina.waitForSelector('#lista-area [data-apagar-area]');
+    const idAlvo = await pca.pagina.$eval('#lista-area [data-apagar-area]', (b) => b.dataset.apagarArea);
+    const tituloAlvo = falso.db.montador_provas.find((x) => x.id === idAlvo).titulo;
+    const totalProvas = falso.db.montador_provas.length;
+
+    respostas.pca = ['nao'];
+    await pca.pagina.click(`[data-apagar-area="${idAlvo}"]`);
+    await new Promise((ok) => setTimeout(ok, 400));
+    conferir(!falso.db.montador_provas.find((x) => x.id === idAlvo).apagada_em && falso.db.montador_auditoria.length === 0,
+        'digitar outra coisa que não APAGAR não apaga nada');
+
+    respostas.pca = ['apagar'];
+    await pca.pagina.click(`[data-apagar-area="${idAlvo}"]`);
+    await esperarServidor(() => falso.db.montador_provas.find((x) => x.id === idAlvo).apagada_em, 'a prova vai para a lixeira');
+    const naLixeira = falso.db.montador_provas.find((x) => x.id === idAlvo);
+    conferir(falso.db.montador_provas.length === totalProvas && naLixeira.apagada_por === idPaula,
+        'apagar a prova não destrói nada: ela fica na lixeira, com quem a apagou');
+    conferir(falso.db.montador_secoes.some((x) => x.prova_id === idAlvo) && falso.db.montador_questoes.some((x) => x.prova_id === idAlvo),
+        'as seções e as questões da prova na lixeira continuam intactas');
+    await pca.pagina.waitForFunction((id) => !document.querySelector(`[data-apagar-area="${id}"]`), idAlvo);
+    conferir(true, 'a prova some da lista de quem a apagou');
+    const regLixeira = falso.db.montador_auditoria.find((x) => x.acao === 'lixeira' && x.registro_id === idAlvo);
+    conferir(regLixeira && regLixeira.usuario_nome === 'Paula PCA' && regLixeira.usuario_papel === 'pca' && regLixeira.ip && regLixeira.aparelho,
+        'a auditoria guarda quem apagou, o papel, o IP e o aparelho');
+
+    await pca.pagina.goto(`http://127.0.0.1:${PORTA}/montar/#/config`);
+    await pca.pagina.waitForSelector('#tela-inicio:not([hidden])');
+    conferir(await pca.pagina.isHidden('#tela-config'), 'a PCA não entra na Configuração (volta ao início)');
+    conferir(await pca.pagina.$('#conta a[href="#/config"]') === null, 'só a Gestão vê o link da Configuração');
+    conferir((await falso.tratar({ token: idPaula, op: 'consulta', q: { tabela: 'montador_auditoria', acao: 'select', filtros: [] } })).data.length === 0,
+        'o banco não entrega a auditoria à PCA, nem por fora da tela');
+    conferir((await falso.tratar({ token: idPaula, op: 'rpc', nome: 'montador_lixeira', args: {} })).error !== undefined,
+        'o banco não mostra a lixeira à PCA, nem por fora da tela');
+
+    p = gestao.pagina;
+    await p.goto(`http://127.0.0.1:${PORTA}/montar/#/`);
+    await p.waitForSelector('#conta a[href="#/config"]');
+    await p.click('#conta a[href="#/config"]');
+    await p.waitForSelector('#tela-config:not([hidden])');
+    await p.waitForSelector('#lista-lixeira [data-restaurar-prova]');
+    const textoLixeira = await p.textContent('#lista-lixeira');
+    conferir(textoLixeira.includes(tituloAlvo) && textoLixeira.includes('Paula PCA') && /\d+ seções/.test(textoLixeira),
+        'a Gestão vê a prova na lixeira, quem a apagou e o que ela tem dentro');
+    await p.waitForSelector('#lista-auditoria .prova-linha');
+    const textoAud = await p.textContent('#lista-auditoria');
+    conferir(textoAud.includes('Paula PCA') && textoAud.includes('Mandou para a lixeira') && textoAud.includes('200.1.2.3') && textoAud.includes('Navegador de teste'),
+        'a auditoria mostra pessoa, ação, IP e aparelho');
+    await p.fill('#aud-busca', 'zzz-nada-assim');
+    conferir(await p.isVisible('#lista-auditoria .vazio'), 'a busca da auditoria filtra as linhas');
+    await p.fill('#aud-busca', 'paula');
+    conferir(await p.$$eval('#lista-auditoria .prova-linha', (n) => n.length) >= 1, 'buscar pelo nome da pessoa encontra o apagamento');
+    await p.fill('#aud-busca', '');
+    await p.selectOption('#aud-acao', 'restaurou');
+    await p.waitForSelector('#lista-auditoria .vazio');
+    conferir(true, 'o filtro por tipo de ação funciona');
+    await p.selectOption('#aud-acao', '');
+
+    /* esvaziar não toca em quem tem menos de 30 dias */
+    await p.click('#lixeira-esvaziar');
+    await p.waitForFunction(() => /Nenhuma prova passou de 30 dias/.test(document.getElementById('lixeira-ok').textContent));
+    conferir(falso.db.montador_provas.some((x) => x.id === idAlvo), 'esvaziar a lixeira não apaga o que tem menos de 30 dias');
+
+    await p.click(`[data-restaurar-prova="${idAlvo}"]`);
+    await esperarServidor(() => !falso.db.montador_provas.find((x) => x.id === idAlvo).apagada_em, 'a Gestão restaura a prova');
+    await p.waitForFunction(() => /A lixeira está vazia/.test(document.getElementById('lista-lixeira').textContent));
+    conferir(falso.db.montador_auditoria.some((x) => x.acao === 'restaurou' && x.registro_id === idAlvo && x.usuario_nome === 'Ana Gestão'),
+        'restaurar também fica registrado, com o nome de quem restaurou');
+    await pca.pagina.reload();
+    await pca.pagina.waitForSelector(`[data-apagar-area="${idAlvo}"]`);
+    conferir(true, 'a prova restaurada volta para a lista da PCA');
+
+    /* questão apagada: fica na auditoria e a Gestão repõe */
+    const questao = falso.db.montador_questoes.find((q) => {
+        const pv = falso.db.montador_provas.find((x) => x.id === q.prova_id);
+        return pv && pv.situacao === 'aberta' && !pv.apagada_em;
+    });
+    const resposta = falso.tratar({ token: idAnaGestao, op: 'consulta', q: { tabela: 'montador_questoes', acao: 'delete', filtros: [{ tipo: 'eq', col: 'id', val: questao.id }] } });
+    conferir(!resposta.error && !falso.db.montador_questoes.some((q) => q.id === questao.id), 'a questão apagada sai da prova');
+    const regQuestao = falso.db.montador_auditoria.find((x) => x.acao === 'apagou' && x.tabela === 'montador_questoes' && x.registro_id === questao.id);
+    conferir(regQuestao && regQuestao.anterior && regQuestao.anterior.dados, 'a auditoria guarda uma cópia completa da questão apagada');
+    await p.goto(`http://127.0.0.1:${PORTA}/montar/#/`);
+    await p.goto(`http://127.0.0.1:${PORTA}/montar/#/config`);
+    await p.waitForSelector(`[data-repor-questao="${regQuestao.id}"]`);
+    await p.click(`[data-repor-questao="${regQuestao.id}"]`);
+    await esperarServidor(() => falso.db.montador_questoes.some((q) => q.id === questao.id), 'a Gestão repõe a questão');
+    conferir(true, 'a Gestão repõe a questão apagada a partir da auditoria');
+
+    /* a lixeira esvazia só o que passou do prazo, e a auditoria não se altera */
+    const velha = falso.db.montador_provas.find((x) => x.titulo === 'Tentativa');
+    velha.apagada_em = new Date(Date.now() - 40 * 86400000).toISOString();
+    velha.apagada_por = idPaula;
+    await p.goto(`http://127.0.0.1:${PORTA}/montar/#/`);
+    await p.goto(`http://127.0.0.1:${PORTA}/montar/#/config`);
+    await p.waitForSelector('#lista-lixeira [data-restaurar-prova]');
+    conferir((await p.textContent('#lista-lixeira')).includes('prazo vencido'), 'a lixeira avisa quando o prazo venceu');
+    const antes = falso.db.montador_provas.length;
+    await p.click('#lixeira-esvaziar');
+    await p.waitForFunction(() => /1 prova apagada de vez/.test(document.getElementById('lixeira-ok').textContent));
+    conferir(falso.db.montador_provas.length === antes - 1 && falso.db.montador_provas.some((x) => x.id === idAlvo),
+        'esvaziar apaga só a prova vencida; as demais seguem');
+    conferir(falso.db.montador_auditoria.some((x) => x.acao === 'esvaziou'), 'esvaziar a lixeira também fica registrado');
+
     conferir(erros.length === 0, 'nenhum erro no console: ' + erros.join(' | '));
     console.log(feitos.map((f) => '✓ ' + f).join('\n'));
     console.log('\n' + feitos.length + ' verificações passaram.');

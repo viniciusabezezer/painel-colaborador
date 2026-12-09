@@ -186,6 +186,7 @@ label small { font-weight: 400; font-size: 12px; color: var(--ink-soft); line-he
 .prova-linha strong { display: block; font-size: 15px; }
 .prova-linha span.meta { font-size: 12.5px; color: var(--ink-soft); }
 .prova-linha .acoes { display: flex; gap: 6px; flex-wrap: wrap; }
+#lista-auditoria span.meta, #lista-lixeira span.meta { display: block; }
 .vazio { color: var(--ink-soft); font-size: 14px; padding: 12px 0; }
 
 /* ===== Editor ===== */
@@ -504,7 +505,7 @@ fieldset.passo[disabled] { opacity: .75; }
 
 @media print {
     body { overflow: visible !important; }
-    #tela-inicio, #tela-modelo, #tela-entrar, #tela-admin, .barra, .editor, .previa-ferramentas, .proposta, .simulacao, .dialogo { display: none !important; }
+    #tela-inicio, #tela-modelo, #tela-entrar, #tela-admin, #tela-config, .barra, .editor, .previa-ferramentas, .proposta, .simulacao, .dialogo { display: none !important; }
     .grade-editor { display: block !important; height: auto !important; }
     .previa { overflow: visible !important; padding: 0 !important; background: none !important; }
     .previa-escala { width: auto !important; height: auto !important; margin: 0 !important; }
