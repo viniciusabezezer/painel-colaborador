@@ -63,6 +63,14 @@ precisa de pelo menos 7 questões. Para imprimir as provas dos alunos, use
    PCA destravar. A impressão, o gabarito do professor e a folha de respostas
    saem como nas provas pessoais.
 
+**Apagamentos são registrados e a prova vai para a lixeira.** Apagar uma prova da
+área não a destrói: ela some das listas e fica 30 dias na lixeira, e a Gestão a
+traz de volta (`select * from montador_lixeira();` e
+`select montador_restaurar_prova('<id>');` no SQL Editor). Todo apagamento de
+prova, seção, questão ou comentário grava, em `montador_auditoria` (que ninguém
+altera nem apaga), quem fez, quando, de qual IP e aparelho, e uma cópia do que
+foi apagado; questões apagadas se repõem com `montador_restaurar_questao`.
+
 **Detalhes que importam**
 
 - As mudanças dos colegas chegam **em tempo real**; quem está digitando não
@@ -103,6 +111,7 @@ a função que cria as contas estão em `supabase/`:
 | `supabase/003_ver_prova_pela_linha.sql` | ajuste da regra de leitura das provas |
 | `supabase/004_montador_convites.sql` | convites por link (tabela com RLS fechada; não mexe no Auth) |
 | `supabase/007_codigo_so_gestao.sql` | o código de verificação é só da Gestão: o PCA não liga nem altera, e só a Gestão grava os códigos gerados (se a 005 estiver aplicada) |
+| `supabase/008_auditoria_e_lixeira.sql` | auditoria permanente (quem apagou, quando, IP, aparelho e cópia da linha) e lixeira de 30 dias para provas da área; só a Gestão lê a auditoria e restaura |
 | `supabase/functions/montador-usuarios/` | a função que cria e altera contas (só a gestão a usa) |
 | `supabase/functions/montador-convites/` | gera o link, confere o token e grava a senha (só a gestão gera) |
 | `supabase/teste_permissoes.sql` | 36 verificações das regras (34 se a 005 não estiver aplicada), para rodar no SQL Editor (não grava nada) |
