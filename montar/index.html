@@ -204,6 +204,53 @@
     </section>
 </div>
 
+<!-- ===================== CONFIGURAÇÃO (só gestão) ===================== -->
+<div class="wrap" id="tela-config" hidden>
+    <a class="back-link" href="#/">&larr; Início</a>
+    <div class="masthead">
+        <img src="logo.png" alt="">
+        <div>
+            <h1>Configuração</h1>
+            <p>Área da <strong>gestão</strong>. Aqui você vê <strong>quem apagou o quê</strong> nas provas da área e traz de volta o que foi apagado. Nada se perde: toda prova apagada fica 30 dias na lixeira e todo apagamento fica registrado, sem possibilidade de alterar o registro. <a href="#/admin">Professores</a></p>
+        </div>
+    </div>
+
+    <section class="passo" id="cfg-lixeira">
+        <h2>Lixeira de provas</h2>
+        <p class="dica">Provas da área apagadas nos últimos 30 dias. <strong>Restaurar</strong> devolve a prova, com todas as seções e questões, para as listas de todos. Passados os 30 dias, o botão <strong>Apagar de vez as vencidas</strong> as remove definitivamente; nada é apagado sem esse clique.</p>
+        <div class="provas-lista" id="lista-lixeira"></div>
+        <p class="aviso aviso--erro" id="lixeira-erro" hidden></p>
+        <p class="aviso aviso--ok" id="lixeira-ok" hidden></p>
+        <div class="acoes-lista">
+            <button type="button" class="btn btn--pequeno" id="lixeira-esvaziar">Apagar de vez as vencidas (mais de 30 dias)</button>
+        </div>
+    </section>
+
+    <section class="passo" id="cfg-auditoria">
+        <h2>Auditoria de apagamentos</h2>
+        <p class="dica">Registro permanente. Cada linha mostra a pessoa, o papel, o dia e a hora, o IP e o aparelho. Questões apagadas podem ser <strong>repostas</strong> a partir daqui, na seção em que estavam (se a seção ainda existir).</p>
+        <div class="linha-campos">
+            <label>O que mostrar
+                <select id="aud-acao">
+                    <option value="">Tudo</option>
+                    <option value="lixeira">Provas mandadas para a lixeira</option>
+                    <option value="apagou">Apagamentos definitivos (questões, seções, comentários)</option>
+                    <option value="restaurou">Restaurações</option>
+                    <option value="esvaziou">Esvaziamentos da lixeira</option>
+                </select>
+            </label>
+            <label class="campo-largo">Buscar por pessoa ou texto
+                <input type="search" id="aud-busca" placeholder="Nome, título da prova, trecho da questão"></label>
+        </div>
+        <p class="meta" id="aud-resumo"></p>
+        <div class="provas-lista" id="lista-auditoria"></div>
+        <p class="aviso aviso--erro" id="aud-erro" hidden></p>
+        <div class="acoes-lista">
+            <button type="button" class="btn btn--pequeno" id="aud-mais" hidden>Mostrar mais antigos</button>
+        </div>
+    </section>
+</div>
+
 <!-- ===================== CONVITE ===================== -->
 <div class="wrap wrap--estreito" id="tela-convite" hidden>
     <a class="back-link" href="#/entrar">Já tenho senha</a>

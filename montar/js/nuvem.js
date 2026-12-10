@@ -184,6 +184,20 @@
         return (await exigir(obterCliente().from('montador_perfis').select('*').order('nome'))) || [];
     }
 
+    /* ===================== configuração: auditoria e lixeira (só Gestão) ===================== */
+
+    /* o banco é quem decide: sem ser Gestão, a leitura volta vazia ou recusada */
+    async function auditoria(opcoes) {
+        const o = opcoes || {};
+        let q = obterCliente().from('montador_auditoria').select('*').order('quando', { ascending: false }).order('id', { ascending: false }).limit(o.limite || 100);
+        if (o.acao) q = q.eq('acao', o.acao);
+        return (await exigir(q)) || [];
+    }
+    async function lixeira() { return (await exigir(obterCliente().rpc('montador_lixeira'))) || []; }
+    function restaurarProva(id) { return exigir(obterCliente().rpc('montador_restaurar_prova', { p_prova: id })); }
+    function restaurarQuestao(idAuditoria) { return exigir(obterCliente().rpc('montador_restaurar_questao', { p_auditoria: idAuditoria })); }
+    function esvaziarLixeira(dias) { return exigir(obterCliente().rpc('montador_esvaziar_lixeira', { p_dias: dias || 30 })); }
+
     /* ===================== provas da área ===================== */
 
     function coordena(componente) {
@@ -741,6 +755,11 @@
         aceitarConvite: aceitarConvite,
         acessos: acessos,
         perfis: perfis,
+        auditoria: auditoria,
+        lixeira: lixeira,
+        restaurarProva: restaurarProva,
+        restaurarQuestao: restaurarQuestao,
+        esvaziarLixeira: esvaziarLixeira,
         coordena: coordena,
         podeCodigo: podeCodigo,
         listarProvas: listarProvas,

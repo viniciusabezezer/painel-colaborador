@@ -18,6 +18,7 @@
             eq: function (col, val) { q.filtros.push({ tipo: 'eq', col: col, val: val }); return construtor; },
             in: function (col, val) { q.filtros.push({ tipo: 'in', col: col, val: val }); return construtor; },
             order: function (col, opcoes) { q.ordem = { col: col, asc: !opcoes || opcoes.ascending !== false }; return construtor; },
+            limit: function (n) { q.limite = n; return construtor; },
             maybeSingle: function () { q.unico = 'maybe'; return construtor; },
             single: function () { q.unico = 'single'; return construtor; },
             insert: function (dados) { q.acao = 'insert'; q.dados = dados; return construtor; },

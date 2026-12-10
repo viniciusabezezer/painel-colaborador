@@ -18,6 +18,8 @@ export function criarServidorFalso() {
         montador_questoes: [],
         montador_comentarios: [],
         montador_convites: [],   /* token só como hash; a API do cliente não lê */
+        montador_auditoria: [],  /* espelho de 008_auditoria_e_lixeira.sql; só a gestão lê */
+        proximaAuditoria: 1,
         storage: {},
         versao: 0
     };
@@ -62,7 +64,7 @@ export function criarServidorFalso() {
             alterar: (uid) => papel(uid) === 'gestao'
         },
         montador_provas: {
-            ver: (uid, r) => podeVer(uid, r.id),
+            ver: (uid, r) => !r.apagada_em && podeVer(uid, r.id),   /* a lixeira some da vista de todos */
             criar: (uid, r) => papel(uid) === 'gestao' || (papel(uid) === 'pca' && perfil(uid).area === r.componente),
             alterar: (uid, r) => coordena(uid, r.id),
             apagar: (uid, r) => coordena(uid, r.id)
@@ -85,6 +87,13 @@ export function criarServidorFalso() {
             alterar: (uid, r) => r.autor === uid || coordena(uid, r.prova_id),
             apagar: (uid, r) => r.autor === uid || coordena(uid, r.prova_id)
         },
+        /* só a Gestão lê; ninguém escreve pela API (só os gatilhos) */
+        montador_auditoria: {
+            ver: (uid) => papel(uid) === 'gestao',
+            criar: () => false,
+            alterar: () => false,
+            apagar: () => false
+        },
         /* RLS fechada: nem a gestão lê a tabela pela API; só a função */
         montador_convites: {
             ver: () => false,
@@ -93,6 +102,17 @@ export function criarServidorFalso() {
             apagar: () => false
         }
     };
+    function auditar(uid, acao, tabela, linha, extra) {
+        const eu = db.montador_perfis.find((x) => x.id === uid);
+        db.montador_auditoria.push({
+            id: db.proximaAuditoria++, quando: agora(), acao, tabela,
+            registro_id: linha ? String(linha.id) : null,
+            prova_id: linha ? (tabela === 'montador_provas' ? linha.id : linha.prova_id || null) : null,
+            usuario: uid || null, usuario_nome: eu ? eu.nome : null, usuario_papel: eu ? eu.papel : null,
+            ip: '200.1.2.3', aparelho: 'Navegador de teste',
+            anterior: extra !== undefined ? extra : (linha ? JSON.parse(JSON.stringify(linha)) : null)
+        });
+    }
     const hashHex = (token) => createHash('sha256').update(String(token)).digest('hex');
     const recusa = (msg = 'new row violates row-level security policy') => ({ error: { message: msg } });
 
@@ -123,6 +143,7 @@ export function criarServidorFalso() {
                 const { col, asc } = q.ordem;
                 linhas = linhas.slice().sort((a, b) => (a[col] > b[col] ? 1 : a[col] < b[col] ? -1 : 0) * (asc ? 1 : -1));
             }
+            if (q.limite) linhas = linhas.slice(0, q.limite);
             linhas = JSON.parse(JSON.stringify(linhas));
             if (q.unico) {
                 if (linhas.length > 1) return { error: { message: 'mais de uma linha' } };
@@ -175,6 +196,14 @@ export function criarServidorFalso() {
         if (q.acao === 'delete') {
             const alvos = filtrar(tabela, q.filtros).filter((x) => r.ver(uid, x) && r.apagar(uid, x));
             for (const x of alvos) {
+                if (q.tabela === 'montador_provas') {
+                    /* apagar prova = lixeira (008): nada some, a prova só sai da vista */
+                    auditar(uid, 'lixeira', 'montador_provas', x, (({ dados, ...resto }) => JSON.parse(JSON.stringify(resto)))(x));
+                    x.apagada_em = agora();
+                    x.apagada_por = uid;
+                    continue;
+                }
+                auditar(uid, 'apagou', q.tabela, x);
                 tabela.splice(tabela.indexOf(x), 1);
                 /* em cascata, como no banco */
                 if (q.tabela === 'montador_provas') {
@@ -191,6 +220,48 @@ export function criarServidorFalso() {
     }
 
     function rpc(uid, nome, args) {
+        if (nome === 'montador_lixeira') {
+            if (papel(uid) !== 'gestao') return { error: { message: 'Só a Gestão vê a lixeira.' } };
+            return { data: db.montador_provas.filter((x) => x.apagada_em).sort((a, b) => (a.apagada_em < b.apagada_em ? 1 : -1)).map((x) => ({
+                id: x.id, titulo: x.titulo, componente: x.componente, apagada_em: x.apagada_em,
+                apagada_por: (db.montador_perfis.find((y) => y.id === x.apagada_por) || {}).nome || null,
+                apaga_de_vez_em: new Date(new Date(x.apagada_em).getTime() + 30 * 86400000).toISOString(),
+                secoes: db.montador_secoes.filter((y) => y.prova_id === x.id).length,
+                questoes: db.montador_questoes.filter((y) => y.prova_id === x.id).length
+            })) };
+        }
+        if (nome === 'montador_restaurar_prova') {
+            if (papel(uid) !== 'gestao') return { error: { message: 'Só a Gestão restaura provas.' } };
+            const x = db.montador_provas.find((y) => y.id === args.p_prova && y.apagada_em);
+            if (!x) return { error: { message: 'Prova não está na lixeira.' } };
+            x.apagada_em = null; x.apagada_por = null;
+            auditar(uid, 'restaurou', 'montador_provas', x, null);
+            db.versao++;
+            return { data: null };
+        }
+        if (nome === 'montador_esvaziar_lixeira') {
+            if (papel(uid) !== 'gestao') return { error: { message: 'Só a Gestão esvazia a lixeira.' } };
+            if (args.p_dias < 7) return { error: { message: 'O prazo mínimo da lixeira é de 7 dias.' } };
+            const corte = Date.now() - args.p_dias * 86400000;
+            const vencidas = db.montador_provas.filter((x) => x.apagada_em && new Date(x.apagada_em).getTime() < corte);
+            vencidas.forEach((x) => {
+                db.montador_provas.splice(db.montador_provas.indexOf(x), 1);
+                ['montador_secoes', 'montador_questoes', 'montador_comentarios'].forEach((t) => { db[t] = db[t].filter((y) => y.prova_id !== x.id); });
+            });
+            auditar(uid, 'esvaziou', 'montador_provas', null, { provas_apagadas_de_vez: vencidas.length, prazo_dias: args.p_dias });
+            db.versao++;
+            return { data: vencidas.length };
+        }
+        if (nome === 'montador_restaurar_questao') {
+            const a = db.montador_auditoria.find((x) => x.id === args.p_auditoria && x.tabela === 'montador_questoes');
+            if (!a) return { error: { message: 'Registro de auditoria de questão não encontrado.' } };
+            if (!coordena(uid, a.prova_id)) return { error: { message: 'Só a Gestão ou o PCA da área repõem questões.' } };
+            if (!db.montador_secoes.some((x) => x.id === a.anterior.secao_id)) return { error: { message: 'A seção desta questão também foi apagada; reponha a seção primeiro.' } };
+            if (!db.montador_questoes.some((x) => x.id === a.anterior.id)) db.montador_questoes.push(JSON.parse(JSON.stringify(a.anterior)));
+            auditar(uid, 'restaurou', 'montador_questoes', a.anterior, null);
+            db.versao++;
+            return { data: a.anterior.id };
+        }
         if (nome !== 'montador_marcar_secao') return recusa('função desconhecida');
         const s = db.montador_secoes.find((x) => x.id === args.p_secao);
         if (!s) return { error: { message: 'Seção não encontrada.' } };
