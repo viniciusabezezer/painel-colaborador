@@ -19,6 +19,7 @@ export function criarServidorFalso() {
         montador_comentarios: [],
         montador_convites: [],   /* token só como hash; a API do cliente não lê */
         montador_auditoria: [],  /* espelho de 008_auditoria_e_lixeira.sql; só a gestão lê */
+        corretor: [],            /* linhas do Malu Gabaritos ligadas a uma prova (009 as protege na lixeira) */
         proximaAuditoria: 1,
         storage: {},
         versao: 0
@@ -227,7 +228,8 @@ export function criarServidorFalso() {
                 apagada_por: (db.montador_perfis.find((y) => y.id === x.apagada_por) || {}).nome || null,
                 apaga_de_vez_em: new Date(new Date(x.apagada_em).getTime() + 30 * 86400000).toISOString(),
                 secoes: db.montador_secoes.filter((y) => y.prova_id === x.id).length,
-                questoes: db.montador_questoes.filter((y) => y.prova_id === x.id).length
+                questoes: db.montador_questoes.filter((y) => y.prova_id === x.id).length,
+                correcoes: db.corretor.filter((y) => y.prova_id === x.id).length
             })) };
         }
         if (nome === 'montador_restaurar_prova') {
@@ -243,14 +245,17 @@ export function criarServidorFalso() {
             if (papel(uid) !== 'gestao') return { error: { message: 'Só a Gestão esvazia a lixeira.' } };
             if (args.p_dias < 7) return { error: { message: 'O prazo mínimo da lixeira é de 7 dias.' } };
             const corte = Date.now() - args.p_dias * 86400000;
-            const vencidas = db.montador_provas.filter((x) => x.apagada_em && new Date(x.apagada_em).getTime() < corte);
+            const todasVencidas = db.montador_provas.filter((x) => x.apagada_em && new Date(x.apagada_em).getTime() < corte);
+            /* espelho de 009: prova com correção do Gabaritos fica protegida */
+            const vencidas = todasVencidas.filter((x) => !db.corretor.some((y) => y.prova_id === x.id));
+            const protegidas = todasVencidas.length - vencidas.length;
             vencidas.forEach((x) => {
                 db.montador_provas.splice(db.montador_provas.indexOf(x), 1);
                 ['montador_secoes', 'montador_questoes', 'montador_comentarios'].forEach((t) => { db[t] = db[t].filter((y) => y.prova_id !== x.id); });
             });
-            auditar(uid, 'esvaziou', 'montador_provas', null, { provas_apagadas_de_vez: vencidas.length, prazo_dias: args.p_dias });
+            auditar(uid, 'esvaziou', 'montador_provas', null, { provas_apagadas_de_vez: vencidas.length, provas_protegidas_por_correcao: protegidas, prazo_dias: args.p_dias });
             db.versao++;
-            return { data: vencidas.length };
+            return { data: { apagadas: vencidas.length, protegidas } };
         }
         if (nome === 'montador_restaurar_questao') {
             const a = db.montador_auditoria.find((x) => x.id === args.p_auditoria && x.tabela === 'montador_questoes');

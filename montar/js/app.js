@@ -2838,7 +2838,8 @@
             destino.appendChild(el('div', 'prova-linha',
                 '<div class="info"><strong>' + esc(x.titulo || 'Prova da área') + '</strong><span class="meta">' +
                 esc([NOMES_AREA[x.componente] || x.componente, 'apagada por ' + (x.apagada_por || 'conta removida') + ' em ' + dataHora(x.apagada_em),
-                    x.secoes + (x.secoes === 1 ? ' seção' : ' seções') + ' · ' + x.questoes + (x.questoes === 1 ? ' questão' : ' questões'), prazo].join(' · ')) + '</span></div>' +
+                    x.secoes + (x.secoes === 1 ? ' seção' : ' seções') + ' · ' + x.questoes + (x.questoes === 1 ? ' questão' : ' questões'), prazo].join(' · ')) + '</span>' +
+                (x.correcoes > 0 ? '<span class="meta"><strong>Protegida:</strong> tem ' + x.correcoes + ' registro(s) do Malu Gabaritos (cartões, leituras ou notas). Não será apagada de vez, mesmo vencida.</span>' : '') + '</div>' +
                 '<div class="acoes"><button type="button" class="btn btn--primary btn--pequeno" data-restaurar-prova="' + esc(x.id) + '">Restaurar</button></div>'));
         });
     }
@@ -2856,10 +2857,13 @@
     });
 
     $('lixeira-esvaziar').onclick = async function () {
-        if (!confirm('Apagar DE VEZ as provas que estão na lixeira há mais de 30 dias?\n\nIsso não tem volta. As provas com menos de 30 dias não são tocadas.')) return;
+        if (!confirm('Apagar DE VEZ as provas que estão na lixeira há mais de 30 dias?\n\nIsso não tem volta. As provas com menos de 30 dias não são tocadas, e as que já têm correção do Malu Gabaritos ficam protegidas.')) return;
         try {
-            const n = await Nuvem.esvaziarLixeira(30);
-            $('lixeira-ok').textContent = n ? n + (n === 1 ? ' prova apagada de vez.' : ' provas apagadas de vez.') : 'Nenhuma prova passou de 30 dias na lixeira.';
+            const r = await Nuvem.esvaziarLixeira(30);
+            const n = (r && r.apagadas) || 0;
+            const prot = (r && r.protegidas) || 0;
+            $('lixeira-ok').textContent = (n ? n + (n === 1 ? ' prova apagada de vez.' : ' provas apagadas de vez.') : 'Nenhuma prova passou de 30 dias na lixeira sem correção.') +
+                (prot ? ' ' + prot + (prot === 1 ? ' prova vencida foi mantida' : ' provas vencidas foram mantidas') + ' porque já tem correção do Malu Gabaritos.' : '');
             $('lixeira-ok').hidden = false;
         } catch (erro) { alert(Nuvem.mensagem(erro)); return; }
         await Promise.all([desenharLixeira(), desenharAuditoria()]);
