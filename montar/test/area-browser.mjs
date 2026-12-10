@@ -667,6 +667,26 @@ try {
         'esvaziar apaga só a prova vencida; as demais seguem');
     conferir(falso.db.montador_auditoria.some((x) => x.acao === 'esvaziou'), 'esvaziar a lixeira também fica registrado');
 
+    /* prova vencida COM correção do Malu Gabaritos: a lixeira a mantém (009) */
+    const corrigida = falso.db.montador_provas.find((x) => x.id === idAlvo);
+    falso.db.corretor.push({ prova_id: corrigida.id, tipo: 'leitura' }, { prova_id: corrigida.id, tipo: 'copia' });
+    falso.tratar({ token: idAnaGestao, op: 'consulta', q: { tabela: 'montador_provas', acao: 'delete', filtros: [{ tipo: 'eq', col: 'id', val: corrigida.id }] } });
+    corrigida.apagada_em = new Date(Date.now() - 40 * 86400000).toISOString();
+    await p.goto(`http://127.0.0.1:${PORTA}/montar/#/`);
+    await p.goto(`http://127.0.0.1:${PORTA}/montar/#/config`);
+    await p.waitForSelector('#lista-lixeira [data-restaurar-prova]');
+    const textoProtegida = await p.textContent('#lista-lixeira');
+    conferir(textoProtegida.includes('Protegida') && textoProtegida.includes('2 registro(s) do Malu Gabaritos'),
+        'a lixeira mostra que a prova tem correção do Gabaritos e está protegida');
+    await p.click('#lixeira-esvaziar');
+    await p.waitForFunction(() => /mantida/.test(document.getElementById('lixeira-ok').textContent));
+    conferir(falso.db.montador_provas.some((x) => x.id === corrigida.id) && falso.db.corretor.length === 2,
+        'esvaziar a lixeira NÃO apaga a prova que já tem correção, nem as leituras dela');
+    conferir(/1 prova vencida foi mantida/.test(await p.textContent('#lixeira-ok')), 'a tela avisa que a prova vencida foi mantida');
+    await p.click(`[data-restaurar-prova="${corrigida.id}"]`);
+    await esperarServidor(() => !corrigida.apagada_em, 'a prova protegida continua restaurável');
+    conferir(true, 'a prova protegida continua restaurável pela Gestão');
+
     conferir(erros.length === 0, 'nenhum erro no console: ' + erros.join(' | '));
     console.log(feitos.map((f) => '✓ ' + f).join('\n'));
     console.log('\n' + feitos.length + ' verificações passaram.');
