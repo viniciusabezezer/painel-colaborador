@@ -170,15 +170,6 @@
         return { ok: true };
     }
 
-    async function salvarChave(ajuste) {
-        const c = obter();
-        if (!c) return { ok: false };
-        const { error } = await c.from('corretor_chave_ajustes').insert({
-            prova_id: ajuste.provaId, questao: ajuste.questao, de: ajuste.de, para: ajuste.para
-        });
-        return { ok: !error, motivo: error && error.message };
-    }
-
     async function enviarFoto(provaId, leituraId, blob) {
         const c = obter();
         if (!c) return null;
@@ -264,7 +255,6 @@
         provasTravadas: provasTravadas,
         linhaParaLeitura: linhaParaLeitura,
         salvarLeitura: salvarLeitura,
-        salvarChave: salvarChave,
         enviarFoto: enviarFoto,
         apagarFoto: apagarFoto,
         limparFotosVencidas: limparFotosVencidas,

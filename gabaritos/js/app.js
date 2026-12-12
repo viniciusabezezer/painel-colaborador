@@ -18,7 +18,6 @@
             perfil: null,
             provaSel: 'demo-cn',
             ajustes: { limiar: 0.55, fonteMaior: false, contraste: false },
-            historicoChave: {},
             provas: [],
             leituras: [],
             envios: []
@@ -26,7 +25,6 @@
         try {
             var g = JSON.parse(localStorage.getItem(CHAVE) || 'null');
             if (g && g.ajustes) base.ajustes = Object.assign(base.ajustes, g.ajustes);
-            if (g && g.historicoChave) base.historicoChave = g.historicoChave;
         } catch (e) { /* estado novo */ }
         return base;
     }
@@ -34,7 +32,6 @@
     function persistir() {
         localStorage.setItem(CHAVE, JSON.stringify({
             ajustes: st.ajustes,
-            historicoChave: st.historicoChave,
             modo: st.modo
         }));
         document.documentElement.classList.toggle('fonte-maior', !!st.ajustes.fonteMaior);
@@ -273,49 +270,10 @@
                     '<a class="btn primario grande" href="#/resultados">' + ic('grafico') + ' Ver resultados</a>') +
                 (podeEnviarPresente(p) ? '<a class="btn laranja grande" href="#/presente">' + ic('enviar') + ' Enviar notas para o Malu Presente</a>' : '') +
                 (globalThis.MaluListas && MaluListas.podePedir(st.perfil) ? '<a class="btn grande" href="#/lista">' + ic('pessoa') + ' Puxar lista do Malu Presente</a>' : '') +
-                '<section class="cartao"><div class="linha entre"><h2>Chave do Montador</h2>' +
-                (corrige ? '<button class="btn mini" type="button" id="corrigir-chave">' + ic('chave', 20) + ' Corrigir a chave</button>' : '') +
-                '</div><p class="suave">Se uma resposta da chave estiver errada, corrija aqui. As notas são recalculadas e a mudança fica registrada.</p><div class="chave">' + chave + '</div></section></div>',
-            montar: function (el) {
-                var b = el.querySelector('#corrigir-chave');
-                if (b) b.onclick = function () { abrirChave(p); };
-            }
+                '<section class="cartao"><div class="linha entre"><h2>Chave do Montador</h2></div>' +
+                '<p class="suave">A chave vem direto do Montador. Se uma resposta estiver errada, o PCA destrava a prova no Montador, corrige a questão e trava de novo; ao reabrir o Gabaritos, as notas já saem com a chave nova.</p><div class="chave">' + chave + '</div></section></div>'
         };
     };
-
-    function abrirChave(p) {
-        var qs = Object.keys(p.gabarito);
-        var q = qs[0];
-        var op = qs.map(function (n) { return '<option value="' + n + '">Questão ' + n + ' (atual: ' + p.gabarito[n] + ')</option>'; }).join('');
-        U.folha('Corrigir a chave',
-            '<label class="rotulo" for="sel-q">Qual questão?</label><select class="campo" id="sel-q">' + op + '</select>' +
-            '<div class="opcoes-resp" id="letras"></div><p class="suave" id="efeito"></p>' +
-            '<button class="btn primario grande" type="button" id="salvar-chave">Corrigir e recalcular</button>',
-            function (f) {
-                var nova = p.gabarito[q];
-                function pintar() {
-                    f.querySelector('#letras').innerHTML = 'ABCDE'.split('').map(function (L) {
-                        return '<button type="button" class="btn" data-l="' + L + '" aria-pressed="' + (L === nova) + '">' + L + '</button>';
-                    }).join('');
-                    f.querySelectorAll('#letras .btn').forEach(function (b) {
-                        b.onclick = function () { nova = b.dataset.l; pintar(); };
-                    });
-                }
-                pintar();
-                f.querySelector('#sel-q').onchange = function (e) { q = e.target.value; nova = p.gabarito[q]; pintar(); };
-                f.querySelector('#salvar-chave').onclick = async function () {
-                    if (nova === p.gabarito[q]) { U.toast('Essa já é a resposta da chave.'); return; }
-                    var de = p.gabarito[q];
-                    p.gabarito[q] = nova;
-                    st.historicoChave[p.id] = st.historicoChave[p.id] || [];
-                    st.historicoChave[p.id].push({ questao: q, de: de, para: nova, quando: U.agora(), por: st.perfil.nome });
-                    if (st.modo !== 'demo') await MaluNuvem.salvarChave({ provaId: p.id, questao: Number(q), de: de, para: nova });
-                    U.fecharFolha();
-                    U.toast('Chave corrigida. Notas recalculadas.');
-                    rotear();
-                };
-            });
-    }
 
     /* ---------- escanear e enviar ---------- */
 
