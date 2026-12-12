@@ -195,6 +195,41 @@
         };
     }
 
+    /* Quando nenhum lugar do mapa casa com a lista, diz por quê em palavras
+       simples. O casamento é pela turma e pelo número da chamada. */
+    function motivoSemCasamento(lote, casamento) {
+        if (!casamento || casamento.casados) return '';
+        const daLista = Object.create(null);
+        ((lote && lote.turmas) || []).forEach(function (turma) {
+            const curta = turmaCurta(turma.turma);
+            const alunos = (turma.alunos || []).filter(function (aluno) { return aluno.ativo !== false; });
+            if (curta && alunos.length) daLista[curta] = true;
+        });
+        const doMapa = Object.create(null);
+        (casamento.semProva || []).forEach(function (aluno) {
+            if (aluno.turmaCurta) doMapa[aluno.turmaCurta] = true;
+        });
+        const turmasLista = Object.keys(daLista).sort();
+        const turmasMapa = Object.keys(doMapa).sort();
+        if (!turmasMapa.length) return '';
+        const juntar = function (itens) {
+            return itens.length > 1 ? itens.slice(0, -1).join(', ') + ' e ' + itens[itens.length - 1] : itens[0];
+        };
+        if (!turmasLista.length) {
+            return 'Nenhum aluno casou porque a lista do passo 2 está vazia. Puxe do Malu Presente a ' +
+                (turmasMapa.length > 1 ? 'lista das turmas ' : 'lista da turma ') + juntar(turmasMapa) +
+                ' (ou cole a lista): o mapa liga cada lugar ao aluno pela turma e pelo número da chamada.';
+        }
+        const emComum = turmasMapa.filter(function (t) { return daLista[t]; });
+        if (!emComum.length) {
+            return 'Nenhum aluno casou porque o mapa é ' + (turmasMapa.length > 1 ? 'das turmas ' : 'da turma ') + juntar(turmasMapa) +
+                ' e a lista do passo 2 tem ' + (turmasLista.length > 1 ? 'as turmas ' : 'a turma ') + juntar(turmasLista) +
+                '. Puxe essa turma no passo 2 ou faça o mapa no Randomizador com as turmas puxadas do Malu Presente.';
+        }
+        return 'Nenhum aluno casou: a turma está na lista, mas os números da chamada do mapa não existem nela. ' +
+            'Faça o mapa no Randomizador com as turmas puxadas do Malu Presente, para os números serem os mesmos.';
+    }
+
     /* Ordem de impressão: salas pela `ordem`, alunos pela `posicao`.
        Cada aluno recebe os componentes cuja série tem arquivo (`chaves`,
        no formato "1|NAT"). Sala misturada intercala as provas certas.
@@ -325,6 +360,7 @@
     const api = {
         ler: ler,
         casar: casar,
+        motivoSemCasamento: motivoSemCasamento,
         plano: plano,
         turmaCurta: turmaCurta,
         deLinha: deLinha,
