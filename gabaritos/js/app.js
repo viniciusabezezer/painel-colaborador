@@ -9,6 +9,8 @@
     var navEl = document.getElementById('nav');
     var faixa = document.getElementById('faixa');
     var CHAVE = 'malu-gabaritos-estado';
+    /* Quem toca em "Continuar na demonstração" fica nela até fechar a aba. */
+    var QUER_DEMO = 'malu-gabaritos-quer-demo';
 
     var st = carregar();
 
@@ -18,7 +20,6 @@
             perfil: null,
             provaSel: 'demo-cn',
             ajustes: { limiar: 0.55, fonteMaior: false, contraste: false },
-            historicoChave: {},
             provas: [],
             leituras: [],
             envios: []
@@ -26,7 +27,6 @@
         try {
             var g = JSON.parse(localStorage.getItem(CHAVE) || 'null');
             if (g && g.ajustes) base.ajustes = Object.assign(base.ajustes, g.ajustes);
-            if (g && g.historicoChave) base.historicoChave = g.historicoChave;
         } catch (e) { /* estado novo */ }
         return base;
     }
@@ -34,7 +34,6 @@
     function persistir() {
         localStorage.setItem(CHAVE, JSON.stringify({
             ajustes: st.ajustes,
-            historicoChave: st.historicoChave,
             modo: st.modo
         }));
         document.documentElement.classList.toggle('fonte-maior', !!st.ajustes.fonteMaior);
@@ -61,7 +60,7 @@
         if (st.modo === 'demo') return true;
         var eu = st.perfil;
         if (!eu || !p) return false;
-        if (eu.papel === 'gestao') return false;
+        if (eu.papel === 'gestao') return true;
         if (eu.papel === 'pca' && eu.area === p.componente) return true;
         if (eu.papel === 'professor') {
             if ((p.codigos || []).some(function (c) { return c.professorId && c.professorId === eu.id; })) return true;
@@ -151,8 +150,9 @@
         telaEl.innerHTML = tela.html;
         if (tela.montar) tela.montar(telaEl);
         desenharNav(nome);
-        faixa.hidden = st.modo !== 'demo';
-        faixa.textContent = st.modo === 'demo' ? 'Demonstração · dados fictícios · nada foi gravado no servidor' : '';
+        var naDemo = st.modo === 'demo' && nome !== 'entrar';
+        faixa.hidden = !naDemo;
+        faixa.textContent = naDemo ? 'Demonstração · dados fictícios · nada foi gravado no servidor' : '';
         persistir();
     }
 
@@ -220,7 +220,7 @@
                     a.addEventListener('click', function () { st.provaSel = a.getAttribute('data-prova'); });
                 });
                 var sair = el.querySelector('#sair');
-                if (sair) sair.onclick = async function () { await MaluNuvem.sair(); semearDemo(); location.hash = '#/inicio'; rotear(); };
+                if (sair) sair.onclick = async function () { await MaluNuvem.sair(); semearDemo(); location.hash = '#/entrar'; };
             }
         };
     };
@@ -234,7 +234,10 @@
                 '<button class="btn primario grande" type="submit">Entrar</button></form>' +
                 '<button class="btn bloco" type="button" id="ficar-demo">Continuar na demonstração</button></div>',
             montar: function (el) {
-                el.querySelector('#ficar-demo').onclick = function () { semearDemo(); location.hash = '#/inicio'; };
+                el.querySelector('#ficar-demo').onclick = function () {
+                    try { sessionStorage.setItem(QUER_DEMO, '1'); } catch (e) { /* sem sessionStorage */ }
+                    semearDemo(); location.hash = '#/inicio';
+                };
                 el.querySelector('#form-entrar').onsubmit = async function (e) {
                     e.preventDefault();
                     var erro = el.querySelector('#erro-entrar');
@@ -264,7 +267,7 @@
         var corrige = podeCorrigir(p);
         return {
             html: '<div class="pilha">' + topo(esc(p.titulo), esc(p.serie) + 'ª série · ' + esc(p.componenteNome) + ' · <span class="chip">Travada</span> ' + seloCodigo(p), '#/inicio') +
-                (!corrige ? '<div class="aviso">' + ic('alerta') + '<span>A coordenação vê o resultado. Quem corrige é o professor da turma e o PCA da área.</span></div>' : '') +
+                (!corrige ? '<div class="aviso">' + ic('alerta') + '<span>Você vê o resultado desta prova. Quem corrige é o professor da turma, o PCA da área e a gestão.</span></div>' : '') +
                 (!comCodigo(p) ? '<div class="aviso">' + ic('alerta') + '<span>Esta prova não tem código de verificação. A nota é só das questões.</span></div>' : '') +
                 '<div class="grade c2">' + turmas + '</div>' +
                 (corrige ? '<div class="acoes3"><a class="btn primario grande" href="#/escanear">' + ic('camera') + ' Escanear com a câmera</a>' +
@@ -273,49 +276,10 @@
                     '<a class="btn primario grande" href="#/resultados">' + ic('grafico') + ' Ver resultados</a>') +
                 (podeEnviarPresente(p) ? '<a class="btn laranja grande" href="#/presente">' + ic('enviar') + ' Enviar notas para o Malu Presente</a>' : '') +
                 (globalThis.MaluListas && MaluListas.podePedir(st.perfil) ? '<a class="btn grande" href="#/lista">' + ic('pessoa') + ' Puxar lista do Malu Presente</a>' : '') +
-                '<section class="cartao"><div class="linha entre"><h2>Chave do Montador</h2>' +
-                (corrige ? '<button class="btn mini" type="button" id="corrigir-chave">' + ic('chave', 20) + ' Corrigir a chave</button>' : '') +
-                '</div><p class="suave">Se uma resposta da chave estiver errada, corrija aqui. As notas são recalculadas e a mudança fica registrada.</p><div class="chave">' + chave + '</div></section></div>',
-            montar: function (el) {
-                var b = el.querySelector('#corrigir-chave');
-                if (b) b.onclick = function () { abrirChave(p); };
-            }
+                '<section class="cartao"><div class="linha entre"><h2>Chave do Montador</h2></div>' +
+                '<p class="suave">A chave vem direto do Montador. Se uma resposta estiver errada, o PCA destrava a prova no Montador, corrige a questão e trava de novo; ao reabrir o Gabaritos, as notas já saem com a chave nova.</p><div class="chave">' + chave + '</div></section></div>'
         };
     };
-
-    function abrirChave(p) {
-        var qs = Object.keys(p.gabarito);
-        var q = qs[0];
-        var op = qs.map(function (n) { return '<option value="' + n + '">Questão ' + n + ' (atual: ' + p.gabarito[n] + ')</option>'; }).join('');
-        U.folha('Corrigir a chave',
-            '<label class="rotulo" for="sel-q">Qual questão?</label><select class="campo" id="sel-q">' + op + '</select>' +
-            '<div class="opcoes-resp" id="letras"></div><p class="suave" id="efeito"></p>' +
-            '<button class="btn primario grande" type="button" id="salvar-chave">Corrigir e recalcular</button>',
-            function (f) {
-                var nova = p.gabarito[q];
-                function pintar() {
-                    f.querySelector('#letras').innerHTML = 'ABCDE'.split('').map(function (L) {
-                        return '<button type="button" class="btn" data-l="' + L + '" aria-pressed="' + (L === nova) + '">' + L + '</button>';
-                    }).join('');
-                    f.querySelectorAll('#letras .btn').forEach(function (b) {
-                        b.onclick = function () { nova = b.dataset.l; pintar(); };
-                    });
-                }
-                pintar();
-                f.querySelector('#sel-q').onchange = function (e) { q = e.target.value; nova = p.gabarito[q]; pintar(); };
-                f.querySelector('#salvar-chave').onclick = async function () {
-                    if (nova === p.gabarito[q]) { U.toast('Essa já é a resposta da chave.'); return; }
-                    var de = p.gabarito[q];
-                    p.gabarito[q] = nova;
-                    st.historicoChave[p.id] = st.historicoChave[p.id] || [];
-                    st.historicoChave[p.id].push({ questao: q, de: de, para: nova, quando: U.agora(), por: st.perfil.nome });
-                    if (st.modo !== 'demo') await MaluNuvem.salvarChave({ provaId: p.id, questao: Number(q), de: de, para: nova });
-                    U.fecharFolha();
-                    U.toast('Chave corrigida. Notas recalculadas.');
-                    rotear();
-                };
-            });
-    }
 
     /* ---------- escanear e enviar ---------- */
 
@@ -323,7 +287,7 @@
 
     telas.escanear = function () {
         var p = provaAtual();
-        if (!p || !podeCorrigir(p)) return { html: topo('Escanear', '', '#/prova') + '<div class="aviso">' + ic('alerta') + '<span>Só o professor da turma e o PCA corrigem.</span></div>' };
+        if (!p || !podeCorrigir(p)) return { html: topo('Escanear', '', '#/prova') + '<div class="aviso">' + ic('alerta') + '<span>Só o professor da turma, o PCA da área e a gestão corrigem.</span></div>' };
         return {
             html: '<div class="pilha">' + topo('Escanear', esc(p.titulo), '#/prova') +
                 avisoFoto() +
@@ -1207,8 +1171,20 @@
 
     window.addEventListener('hashchange', function () { pararCamera(); rotear(); });
 
+    /* Sem ninguém logado, o Gabaritos abre na tela de Entrar. A demonstração
+       continua a um toque, no botão "Continuar na demonstração". */
+    function querDemo() {
+        try { return sessionStorage.getItem(QUER_DEMO) === '1'; } catch (e) { return false; }
+    }
+
     semearDemo();
     MaluNuvem.sessao().then(function (s) {
         if (s) return carregarConta();
-    }).catch(function () {}).then(rotear);
+    }).catch(function () {}).then(function () {
+        var h = (location.hash || '').replace(/^#\/?/, '');
+        if (st.modo === 'demo' && !querDemo() && (h === '' || h === 'inicio')) {
+            history.replaceState(null, '', '#/entrar');
+        }
+        rotear();
+    });
 })();
