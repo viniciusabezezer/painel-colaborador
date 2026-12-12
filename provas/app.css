@@ -354,3 +354,8 @@ html:not(.trancado) .acesso { display: none; }
     display: flex; align-items: center; justify-content: flex-end; gap: 10px;
     font-size: 13.5px; color: var(--ink-soft); margin-bottom: 10px; flex-wrap: wrap;
 }
+
+/* caminho no alto e ajustes recolhidos */
+.caminho { margin: 0 0 16px; line-height: 1.6; }
+.ajustes-cabecalho { margin: 10px 0; }
+.ajustes-cabecalho > summary { cursor: pointer; font-weight: 600; margin-bottom: 8px; }

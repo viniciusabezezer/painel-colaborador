@@ -68,6 +68,8 @@
     <!-- ===================== GERAR ===================== -->
     <section class="painel" id="painel-gerar">
 
+        <p class="aviso aviso--ok caminho">O caminho: <strong>1</strong> nome e bimestre · <strong>2</strong> puxe as turmas · <strong>3</strong> solte o PDF de cada prova salvo no Montador · <strong>4</strong> escolha o mapa do Randomizador · <strong>5</strong> gere por sala. Os gabaritos ficam na aba <em>Gabaritos</em>, com o mesmo QR de cada aluno.</p>
+
         <fieldset class="passo">
             <legend><span class="num">1</span> A avaliação</legend>
             <!-- A importação do Montador saiu da tela: a chave da prova vem do próprio PDF. Os elementos ficam escondidos para o código antigo não quebrar. -->
@@ -129,8 +131,8 @@
         </fieldset>
 
         <fieldset class="passo" id="passo-salas">
-            <legend>Organizar por sala <small>opcional</small></legend>
-            <p class="dica">Na hora de gerar dá para escolher <strong>Imprimir por turma</strong> (o padrão, como sempre) ou <strong>Imprimir por sala</strong>. Por sala usa o último mapa que o Randomizador gravou na conta da escola. Dá para escolher outro mapa recente ou, se a tabela ainda não existir, subir o arquivo <code>.json</code>. Cada aluno é casado pela turma e pelo número da lista; nome diferente vira aviso e a prova segue com o nome da lista. O arquivo enviado não sai deste navegador.</p>
+            <legend>As salas do Randomizador</legend>
+            <p class="dica">Escolha o mapa que o Randomizador salvou. Com o mapa escolhido, o passo 5 já fica em <strong>Imprimir por sala</strong>: cada aluno recebe a prova da sua série, na ordem dos lugares.</p>
             <label>Mapas salvos no Randomizador
                 <select id="mapas-salvos"></select>
             </label>
@@ -195,6 +197,8 @@
                 </label>
             </div>
 
+            <details class="ajustes-cabecalho">
+                <summary>Ajustar tamanho e posição do cabeçalho à mão</summary>
             <div class="opcoes" id="opcoes-cabecalho">
                 <label>Largura
                     <span class="com-unidade"><input type="number" id="cab-largura" min="6" max="21" step="0.1" value="19"><span>cm</span></span>
@@ -218,6 +222,7 @@
                 <label class="caixa-check"><input type="checkbox" id="cab-codigo" checked> Escrever o código também em letra legível <small>(o código escrito continua na prova; o QR leva o formato MLSPROVA1, com nome, turma, título e o mesmo código)</small></label>
                 <label class="caixa-check"><input type="checkbox" id="cab-moldura" checked> Desenhar a moldura em volta do cabeçalho</label>
             </div>
+            </details>
 
             <div class="previa">
                 <div class="previa-barra">

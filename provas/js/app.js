@@ -427,7 +427,7 @@
             } else if (!guardado.chaveProva && guardado.tipo === 'pdf') {
                 problemas.push('este PDF não tem a chave da prova: o QR sairá sem ela e o Malu Gabaritos não vai achar a prova. Salve o PDF de novo pelo botão de imprimir do Montador');
             }
-            alvoTexto.textContent = nome + (sufixo || '') + (guardado.chaveProva ? ' · prova ' + guardado.chaveProva : '') + (problemas.length ? ' · ⚠ ' + problemas.join('; ') : '');
+            alvoTexto.textContent = nome + (sufixo || '') + (guardado.chaveProva ? ' · ✔ prova do Montador, o QR liga ao gabarito' : '') + (problemas.length ? ' · ⚠ ' + problemas.join('; ') : '');
         });
     }
 
@@ -823,6 +823,9 @@
         const casamento = estado.casamento;
         const intro = criar('div', casamento.casados ? 'aviso aviso--ok' : 'aviso');
         const salasComGente = casamento.salas.filter(function (sala) { return sala.alunos.length; }).length;
+        /* com mapa bom, imprimir por sala é o caminho: o passo 5 já fica marcado */
+        const porSala = document.querySelector('input[name="modo-impressao"][value="sala"]');
+        if (porSala && casamento.casados) porSala.checked = true;
         intro.textContent = casamento.casados + (casamento.casados === 1 ? ' aluno casado com a lista' : ' alunos casados com a lista') +
             ' em ' + salasComGente + (salasComGente === 1 ? ' sala.' : ' salas.');
         if (estado.mapa.avaliacao) intro.textContent += ' Mapa: ' + estado.mapa.avaliacao + '.';
