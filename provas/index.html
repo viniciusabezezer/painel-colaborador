@@ -68,9 +68,12 @@
     <!-- ===================== GERAR ===================== -->
     <section class="painel" id="painel-gerar">
 
+        <p class="aviso aviso--ok caminho">O caminho: <strong>1</strong> nome e bimestre · <strong>2</strong> puxe as turmas · <strong>3</strong> solte o PDF de cada prova salvo no Montador · <strong>4</strong> escolha o mapa do Randomizador · <strong>5</strong> gere por sala. Os gabaritos ficam na aba <em>Gabaritos</em>, com o mesmo QR de cada aluno.</p>
+
         <fieldset class="passo">
             <legend><span class="num">1</span> A avaliação</legend>
-            <div class="montador-importar" id="montador-importar">
+            <!-- A importação do Montador saiu da tela: a chave da prova vem do próprio PDF. Os elementos ficam escondidos para o código antigo não quebrar. -->
+            <div class="montador-importar" id="montador-importar" hidden>
                 <p class="dica">Traga as provas do Montador, travadas para impressão ou ainda em edição (cada uma mostra a situação). O app preenche o bimestre, o ano e o nome da avaliação e, no passo 3, reconhece cada PDF pela chave da prova: ninguém escolhe o espaço na mão.</p>
                 <div class="acoes-lista">
                     <button type="button" class="btn" id="buscar-provas-montador">Trazer as provas do Montador</button>
@@ -128,8 +131,8 @@
         </fieldset>
 
         <fieldset class="passo" id="passo-salas">
-            <legend>Organizar por sala <small>opcional</small></legend>
-            <p class="dica">Na hora de gerar dá para escolher <strong>Imprimir por turma</strong> (o padrão, como sempre) ou <strong>Imprimir por sala</strong>. Por sala usa o último mapa que o Randomizador gravou na conta da escola. Dá para escolher outro mapa recente ou, se a tabela ainda não existir, subir o arquivo <code>.json</code>. Cada aluno é casado pela turma e pelo número da lista; nome diferente vira aviso e a prova segue com o nome da lista. O arquivo enviado não sai deste navegador.</p>
+            <legend>As salas do Randomizador</legend>
+            <p class="dica">Escolha o mapa que o Randomizador salvou. Com o mapa escolhido, o passo 5 já fica em <strong>Imprimir por sala</strong>: cada aluno recebe a prova da sua série, na ordem dos lugares.</p>
             <label>Mapas salvos no Randomizador
                 <select id="mapas-salvos"></select>
             </label>
@@ -194,6 +197,8 @@
                 </label>
             </div>
 
+            <details class="ajustes-cabecalho">
+                <summary>Ajustar tamanho e posição do cabeçalho à mão</summary>
             <div class="opcoes" id="opcoes-cabecalho">
                 <label>Largura
                     <span class="com-unidade"><input type="number" id="cab-largura" min="6" max="21" step="0.1" value="19"><span>cm</span></span>
@@ -217,6 +222,7 @@
                 <label class="caixa-check"><input type="checkbox" id="cab-codigo" checked> Escrever o código também em letra legível <small>(o código escrito continua na prova; o QR leva o formato MLSPROVA1, com nome, turma, título e o mesmo código)</small></label>
                 <label class="caixa-check"><input type="checkbox" id="cab-moldura" checked> Desenhar a moldura em volta do cabeçalho</label>
             </div>
+            </details>
 
             <div class="previa">
                 <div class="previa-barra">
@@ -387,8 +393,8 @@
                 <li><strong>Imprimir por sala</strong>, no passo 5: usa o último mapa salvo pelo Randomizador (dá para escolher outro recente ou subir o <code>.json</code>). Sai um PDF único com as salas na ordem do mapa. Antes de cada sala, a folha de rosto com a lista dos alunos na ordem dos lugares; cada aluno recebe a prova da série dele, então uma sala com turmas misturadas sai com as provas certas intercaladas. A prova reserva das séries presentes na sala vem no fim daquele pacote. Dá para pedir também um PDF por sala. Os gabaritos identificados, se forem gerados com essa opção, seguem a mesma ordem. A página em branco de frente e verso continua valendo, inclusive depois da folha de rosto. Se a tabela de mapas ainda não existir, o app não quebra: vale o arquivo.</li>
             </ul>
 
-            <h3>Trazer as provas do Montador</h3>
-            <p>No passo 1, <strong>Trazer as provas do Montador</strong> mostra as provas da Avaliação Bimestral Malu do Montador, com um selo dizendo se o PCA já travou a prova para impressão ou se ela ainda está em edição. Prova em edição pode ser usada, mas gere o PDF de novo no Montador antes de imprimir, de preferência depois de travada. Marque as do bimestre (uma por série e componente) e use: o bimestre, o ano e o nome da avaliação são preenchidos. No passo 3, solte todos os PDFs de uma vez: cada um é reconhecido pela <strong>chave da prova</strong>, que o Montador grava no título do PDF, e vai para o espaço certo, mesmo que o nome do arquivo tenha mudado. A mesma chave vai no QR de cada aluno, e é ela que faz o Malu Gabaritos achar a prova sozinho. No passo 2, dá para escolher só as turmas que você quer puxar do Malu Presente, aos poucos.</p>
+            <h3>A chave da prova</h3>
+            <p>Salve o PDF da prova (e o do gabarito, se usar) pelo botão de imprimir do Montador e solte cada um no espaço da série e do componente, no passo 3. O Montador grava a <strong>chave da prova</strong> no nome e no título do PDF (o <code>-K</code> com 8 letras e números no fim do nome). O Identificador lê essa chave, mostra ao lado do arquivo e a põe no QR de cada aluno: é ela que faz o Malu Gabaritos achar a prova sozinho. PDF escaneado ou refeito em outro programa perde a chave; nesse caso o espaço avisa, e o QR sai sem ela.</p>
 
             <h3>O código</h3>
             <p><code>MLS-2026-B3-1A-007-LIN-DRYT</code> quer dizer: escola, ano, bimestre, turma, número da lista, componente e um verificador de quatro caracteres. O verificador sai de um cálculo com o nome do aluno e a chave da escola, então trocar o nome ou a turma na caneta derruba a conferência. Esse código continua impresso em letra legível. O QR leva o mesmo código dentro do formato <code>MLSPROVA1</code>, junto com a turma, o número, o nome e o título da avaliação. Prova já impressa, com o QR antigo em duas linhas, continua valendo na conferência.</p>
