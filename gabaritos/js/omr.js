@@ -46,24 +46,46 @@
   }
 
   /* ---------- 3. componentes conexos (4-vizinhança, sem recursão) ---------- */
+  // Além da caixa, guarda a extensão do componente em 12 direções (de 7,5 em 7,5 graus):
+  // assim uma marca quadrada continua reconhecida mesmo com o celular girado.
+  var NDIR = 12, COS = [], SEN = [];
+  for (var d = 0; d < NDIR; d++) { COS.push(Math.cos(d * Math.PI / 24)); SEN.push(Math.sin(d * Math.PI / 24)); }
+
   function componentes(g, w, h, limiar) {
     var n = w * h, visto = new Uint8Array(n), pilha = new Int32Array(n), saida = [];
+    var uMin = new Float64Array(NDIR), uMax = new Float64Array(NDIR), vMin = new Float64Array(NDIR), vMax = new Float64Array(NDIR);
     for (var s = 0; s < n; s++) {
       if (visto[s] || g[s] > limiar) continue;
-      var sp = 0, area = 0, sx = 0, sy = 0, x0 = w, x1 = 0, y0 = h, y1 = 0;
+      var sp = 0, area = 0, sx = 0, sy = 0, x0 = w, x1 = 0, y0 = h, y1 = 0, k;
+      for (k = 0; k < NDIR; k++) { uMin[k] = vMin[k] = Infinity; uMax[k] = vMax[k] = -Infinity; }
       pilha[sp++] = s; visto[s] = 1;
       while (sp) {
         var p = pilha[--sp], x = p % w, y = (p - x) / w;
         area++; sx += x; sy += y;
         if (x < x0) x0 = x; if (x > x1) x1 = x;
         if (y < y0) y0 = y; if (y > y1) y1 = y;
+        if (area <= 40000) {
+          for (k = 0; k < NDIR; k++) {
+            var u = x * COS[k] + y * SEN[k], v = y * COS[k] - x * SEN[k];
+            if (u < uMin[k]) uMin[k] = u; if (u > uMax[k]) uMax[k] = u;
+            if (v < vMin[k]) vMin[k] = v; if (v > vMax[k]) vMax[k] = v;
+          }
+        }
         if (x > 0     && !visto[p - 1] && g[p - 1] <= limiar) { visto[p - 1] = 1; pilha[sp++] = p - 1; }
         if (x < w - 1 && !visto[p + 1] && g[p + 1] <= limiar) { visto[p + 1] = 1; pilha[sp++] = p + 1; }
         if (y > 0     && !visto[p - w] && g[p - w] <= limiar) { visto[p - w] = 1; pilha[sp++] = p - w; }
         if (y < h - 1 && !visto[p + w] && g[p + w] <= limiar) { visto[p + w] = 1; pilha[sp++] = p + w; }
       }
       if (area >= 25) {
-        saida.push({ area: area, x: sx / area, y: sy / area, bw: x1 - x0 + 1, bh: y1 - y0 + 1 });
+        // o retângulo mais justo entre as 12 direções
+        var melhorA = Infinity, ru = 0, rv = 0;
+        if (area <= 40000) {
+          for (k = 0; k < NDIR; k++) {
+            var eu = uMax[k] - uMin[k] + 1, ev = vMax[k] - vMin[k] + 1;
+            if (eu * ev < melhorA) { melhorA = eu * ev; ru = eu; rv = ev; }
+          }
+        }
+        saida.push({ area: area, x: sx / area, y: sy / area, bw: x1 - x0 + 1, bh: y1 - y0 + 1, ru: ru, rv: rv });
       }
     }
     return saida;
@@ -72,14 +94,16 @@
   /* ---------- 4. candidatos a marca de alinhamento ---------- */
   function candidatosMarca(comps) {
     var dens = comps.filter(function (c) {
-      var asp = c.bw / c.bh, preench = c.area / (c.bw * c.bh);
-      return asp > 0.75 && asp < 1.33 && preench >= 0.82 && c.bw >= 6;
+      if (!c.ru) return false;
+      var asp = c.ru / c.rv, preench = c.area / (c.ru * c.rv);
+      return asp > 0.75 && asp < 1.33 && preench >= 0.82 && Math.min(c.ru, c.rv) >= 6;
     });
     if (dens.length < 4) return [];
-    // área típica = mediana; descarta quadrados muito maiores/menores (ex.: cabeçalho da lista)
+    // área típica = mediana; descarta quadrados muito maiores/menores (ex.: cabeçalho da lista).
+    // A faixa é larga porque, com o celular inclinado, a marca mais perto da câmera sai bem maior.
     var areas = dens.map(function (c) { return c.area; }).sort(function (a, b) { return a - b; });
     var med = areas[areas.length >> 1];
-    return dens.filter(function (c) { return c.area > 0.55 * med && c.area < 1.7 * med; });
+    return dens.filter(function (c) { return c.area > 0.35 * med && c.area < 2.8 * med; });
   }
 
   /* ---------- 5. homografia (DLT) ---------- */
@@ -160,15 +184,27 @@
     geo.marcas_grade.forEach(function (m) { modelo.push({ cx: m.cx, cy: m.cy, tipo: 'grade', fileira: m.fileira, linha: m.linha }); });
     if (comCodigo) geo.marcas_codigo.forEach(function (m) { modelo.push({ cx: m.cx, cy: m.cy, tipo: 'codigo' }); });
 
-    var tl = min(cands, function (c) { return c.x + c.y; }), tr = max(cands, function (c) { return c.x - c.y; }),
-        bl = min(cands, function (c) { return c.x - c.y; }), br = max(cands, function (c) { return c.x + c.y; });
     var xe = geo.marcas_grade[0].cx, xd = geo.marcas_grade[geo.marcas_grade.length - 1].cx;
     var yt = geo.marcas_grade[0].cy;
     var ygrade = geo.marcas_grade[geo.marcas_grade.length - 1].cy;           // linha 30
     var ycod = geo.marcas_codigo[geo.marcas_codigo.length - 1].cy;           // base do bloco do código
     var melhor = null;
 
+    // Os 4 extremos são procurados com a foto girada em vários ângulos: com o celular
+    // torto, o canto "de cima à esquerda" deixa de ser o de menor x + y.
+    var hipoteses = [];
+    [0, -12, 12, -24, 24, -36, 36].forEach(function (graus) {
+      var a = graus * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a);
+      function gx(c) { return c.x * ca - c.y * sa; }
+      function gy(c) { return c.x * sa + c.y * ca; }
+      hipoteses.push({
+        tl: min(cands, function (c) { return gx(c) + gy(c); }), tr: max(cands, function (c) { return gx(c) - gy(c); }),
+        bl: min(cands, function (c) { return gx(c) - gy(c); }), br: max(cands, function (c) { return gx(c) + gy(c); })
+      });
+    });
     // Hipótese A: os extremos inferiores são as marcas do código; B: são as da grade (linha 30).
+    hipoteses.forEach(function (hip) {
+    var tl = hip.tl, tr = hip.tr, bl = hip.bl, br = hip.br;
     [ycod, ygrade].forEach(function (yb) {
       var H = ajustarHomografia([
         { mm: [xe, yt], px: [tl.x, tl.y] }, { mm: [xd, yt], px: [tr.x, tr.y] },
@@ -181,6 +217,7 @@
         H = H2; pares = casarMarcas(H, modelo, cands);
       }
       if (pares.length >= 4 && (!melhor || pares.length > melhor.pares.length)) melhor = { H: H, pares: pares };
+    });
     });
     return melhor;
   }
@@ -241,6 +278,103 @@
     return r;
   }
 
+  /* ---------- 5b. a foto é confiável? ---------- */
+  var MOTIVOS = {
+    cortado: 'O cartão saiu cortado ou com sombra: faltam marcas quadradas. Enquadre o cartão inteiro, com boa luz, e fotografe de novo.',
+    cantos: 'Não achei os quatro cantos do cartão. Enquadre o cartão inteiro e fotografe de novo.',
+    torto: 'A foto saiu torta demais ou o papel está curvo. Deixe a folha reta sobre a mesa, segure o celular de frente e fotografe de novo.'
+  };
+  /* O erro global só confirma que cada marca foi casada com a certa (papel um pouco
+     curvo ainda passa); a posição fina das bolhas vem das 4 marcas da própria célula. */
+  var ERRO_MEDIO_MM = 1.0, ERRO_MAX_MM = 2.0, MARCAS_FALTANDO_MAX = 2;
+
+  /* Cada bolha é projetada pelas 4 marcas da célula da grade em que está (ou pelas 4
+     marcas do bloco do código). Assim, papel curvo ou lente que entorta a foto não
+     desloca a bolha: a célula é pequena e quase plana. Sem as 4 marcas, não há célula. */
+  function celulas(anc, geo, S) {
+    var px = {}, cod = [];
+    anc.pares.forEach(function (p) {
+      if (p.m.tipo === 'grade') px[p.m.fileira + ':' + p.m.linha] = p.px;
+      else cod.push(p);
+    });
+    var xs = {}, ys = {};
+    geo.marcas_grade.forEach(function (m) { xs[m.fileira] = m.cx; ys[m.linha] = m.cy; });
+    var fileiras = Object.keys(xs).map(Number).sort(function (a, b) { return a - b; });
+    var linhas = Object.keys(ys).map(Number).sort(function (a, b) { return a - b; });
+    var cache = {};
+    // Se falta uma marca da célula (borrada, encostada numa bolha), usa a célula maior em
+    // volta, com as 4 marcas presentes. Nunca inventa a posição de uma marca que não viu.
+    function cantosPresentes(a, b, c, d) {
+      var pts = [[a, c], [b, c], [a, d], [b, d]], pares = [];
+      for (var i = 0; i < 4; i++) {
+        var q = px[fileiras[pts[i][0]] + ':' + linhas[pts[i][1]]];
+        if (!q) return null;
+        pares.push({ mm: [xs[fileiras[pts[i][0]]], ys[linhas[pts[i][1]]]], px: q });
+      }
+      return pares;
+    }
+    function celulaDe(xmm, ymm) {
+      var f = -1, l = -1, i;
+      for (i = 0; i < fileiras.length - 1; i++) if (xmm >= xs[fileiras[i]] && xmm <= xs[fileiras[i + 1]]) { f = i; break; }
+      for (i = 0; i < linhas.length - 1; i++) if (ymm >= ys[linhas[i]] && ymm <= ys[linhas[i + 1]]) { l = i; break; }
+      if (f < 0 || l < 0) return null;
+      var k = f + ':' + l;
+      if (cache[k] !== undefined) return cache[k];
+      var achou = null;
+      for (var amplia = 0; amplia <= 2 && !achou; amplia++) {
+        for (var df0 = 0; df0 <= amplia && !achou; df0++) {
+          for (var dl0 = 0; dl0 <= amplia && !achou; dl0++) {
+            for (var df1 = 0; df1 <= amplia - df0 && !achou; df1++) {
+              var dl1 = amplia - df0 - df1 - dl0;
+              if (dl1 < 0) continue;
+              var a = f - df0, b = f + 1 + df1, c = l - dl0, d = l + 1 + dl1;
+              if (a < 0 || c < 0 || b >= fileiras.length || d >= linhas.length) continue;
+              achou = cantosPresentes(a, b, c, d);
+            }
+          }
+        }
+      }
+      cache[k] = achou ? ajustarHomografia(achou, S) : null;
+      return cache[k];
+    }
+    var Hcod = null;
+    if (cod.length === 4) Hcod = ajustarHomografia(cod.map(function (p) { return { mm: p.mm, px: p.px }; }), S);
+    return { grade: celulaDe, codigo: Hcod };
+  }
+
+  function qualidade(anc, H, geo, comCodigo) {
+    var esperadasGrade = geo.marcas_grade.length;
+    var esperadasCod = comCodigo ? geo.marcas_codigo.length : 0;
+    var grade = 0, cod = 0, cantos = {}, soma = 0, maior = 0;
+    var ultima = geo.marcas_grade.reduce(function (m, x) { return Math.max(m, x.linha); }, 0);
+    var ultimaFileira = geo.marcas_grade.reduce(function (m, x) { return Math.max(m, x.fileira); }, 0);
+    anc.pares.forEach(function (p) {
+      if (p.m.tipo === 'grade') {
+        grade++;
+        if ((p.m.fileira === 0 || p.m.fileira === ultimaFileira) && (p.m.linha === 0 || p.m.linha === ultima)) {
+          cantos[p.m.fileira + ':' + p.m.linha] = true;
+        }
+      } else cod++;
+      var q = projetar(H, p.mm[0], p.mm[1]);
+      var e = Math.hypot(q[0] - p.px[0], q[1] - p.px[1]) / escalaLocal(H, p.mm[0], p.mm[1]);
+      soma += e * e;
+      if (e > maior) maior = e;
+    });
+    var erroMm = Math.sqrt(soma / Math.max(1, anc.pares.length));
+    var q = {
+      marcas: grade + cod,
+      esperadas: esperadasGrade + esperadasCod,
+      cantos: Object.keys(cantos).length,
+      erroMm: Math.round(erroMm * 100) / 100,
+      erroMaxMm: Math.round(maior * 100) / 100,
+      motivo: null
+    };
+    if (Object.keys(cantos).length < 3) q.motivo = 'cantos';
+    else if (esperadasGrade - grade > MARCAS_FALTANDO_MAX || esperadasCod - cod > 1) q.motivo = 'cortado';
+    else if (erroMm > ERRO_MEDIO_MM || maior > ERRO_MAX_MM) q.motivo = 'torto';
+    return q;
+  }
+
   /* ---------- função pública ---------- */
   function ler(img, geo, opcoes) {
     var t0 = (global.performance || Date).now();
@@ -262,6 +396,19 @@
       return res;
     }
     var H = anc.H, usado = {};
+    /* Portão de segurança: uma leitura só vale se a foto mostra a grade inteira, bem
+       encaixada. Com marcas faltando, um canto trocado ou o papel curvo, a posição das
+       bolhas fica incerta e a letra lida pode ser outra. Nesses casos a foto é recusada
+       e o leitor pede outra: nunca devolve uma leitura duvidosa como se fosse certa. */
+    var qual = qualidade(anc, H, geo, comCodigo);
+    res.qualidade = qual;
+    if (qual.motivo) {
+      res.recusada = qual.motivo;
+      res.alertas.push({ tipo: 'recusada', campo: 'cartao', detalhe: MOTIVOS[qual.motivo] });
+      res.marcas = cands.map(function (c) { return { x: c.x, y: c.y, tam: Math.max(c.bw, c.bh), tipo: 'outra' }; });
+      res.ms = Math.round((global.performance || Date).now() - t0);
+      return res;
+    }
     anc.pares.forEach(function (p) { usado[p.idx] = p.m; });
     var soma = 0;
     anc.pares.forEach(function (p) { var q = projetar(H, p.mm[0], p.mm[1]); soma += Math.pow(q[0] - p.px[0], 2) + Math.pow(q[1] - p.px[1], 2); });
@@ -279,8 +426,19 @@
     res.homografia = H.h;
 
     var raioLeitura = 0.7;
+    var cel = celulas(anc, geo, Math.max(w, h));
+    var semCelula = geo.bolhas_questoes.some(function (b) { return !cel.grade(b.cx, b.cy); }) ||
+      (comCodigo && !cel.codigo);
+    if (semCelula) {
+      res.recusada = 'cortado';
+      res.qualidade.motivo = 'cortado';
+      res.alertas.push({ tipo: 'recusada', campo: 'cartao', detalhe: MOTIVOS.cortado });
+      res.ms = Math.round((global.performance || Date).now() - t0);
+      return res;
+    }
     function medir(b, grupo) {
-      var c = projetar(H, b.cx, b.cy), rpx = geo.raio * escalaLocal(H, b.cx, b.cy);
+      var Hb = grupo.charAt(0) === 'q' ? cel.grade(b.cx, b.cy) : cel.codigo;
+      var c = projetar(Hb, b.cx, b.cy), rpx = geo.raio * escalaLocal(Hb, b.cx, b.cy);
       var f = fracaoEscura(g, w, h, c[0], c[1], raioLeitura * rpx, nv);
       return { grupo: grupo, valor: b.valor, x: c[0], y: c[1], r: rpx, fracao: f, estado: null };
     }
@@ -337,7 +495,7 @@
     return res;
   }
 
-  var api = { ler: ler, versao: '1.1', _interno: { otsu: otsu, ajustarHomografia: ajustarHomografia, projetar: projetar } };
+  var api = { ler: ler, versao: '1.2', motivos: MOTIVOS, _interno: { otsu: otsu, ajustarHomografia: ajustarHomografia, projetar: projetar } };
   global.MaluOMR = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

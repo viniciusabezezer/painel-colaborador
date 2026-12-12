@@ -291,7 +291,7 @@
         return {
             html: '<div class="pilha">' + topo('Escanear', esc(p.titulo), '#/prova') +
                 avisoFoto() +
-                '<div class="camera" id="camera"><video id="video" playsinline autoplay muted></video><div class="moldura"><i class="canto tl"></i><i class="canto tr"></i><i class="canto bl"></i><i class="canto br"></i></div><div class="dica"><span id="dica-cam">Mostre o QR da folha primeiro.</span></div><div class="flash" id="flash"></div></div>' +
+                '<div class="camera" id="camera"><video id="video" playsinline autoplay muted></video><div class="moldura"><i class="canto tl"></i><i class="canto tr"></i><i class="canto bl"></i><i class="canto br"></i></div><div class="dica"><span id="dica-cam">Mostre o QR da folha primeiro.</span></div><div class="flash" id="flash"></div><div class="selo-cam" id="selo-cam" role="status" aria-live="assertive" hidden></div></div>' +
                 '<p class="suave" id="qr-lido">Em cada folha: primeiro o QR, depois o gabarito.</p>' +
                 '<label class="suave">Sem leitura do QR? Cole o texto dele aqui <input class="campo" id="colar-qr" placeholder="MLSPROVA1|… ou o código antigo, com o nome na linha de baixo" autocomplete="off"></label>' +
                 '<div class="camera-barra"><button class="btn" type="button" id="parar">' + ic('pausa', 20) + ' Parar</button><a class="btn" href="#/enviar">' + ic('enviar', 20) + ' Enviar fotos</a></div>' +
@@ -306,9 +306,64 @@
         };
     };
 
+    /* Bipes do leitor. O navegador só toca som depois de um toque na tela, então o
+       som é preparado no primeiro toque. Sem suporte a áudio, segue sem som. */
+    var Som = (function () {
+        var ctx = null;
+        function contexto() {
+            try {
+                if (!ctx) {
+                    var A = window.AudioContext || window.webkitAudioContext;
+                    if (!A) return null;
+                    ctx = new A();
+                }
+                if (ctx.state === 'suspended') ctx.resume();
+            } catch (e) { return null; }
+            return ctx;
+        }
+        function tom(freq, inicio, dur, tipo) {
+            var c = contexto();
+            if (!c) return;
+            try {
+                var o = c.createOscillator(), g = c.createGain(), t = c.currentTime + inicio;
+                o.type = tipo || 'sine';
+                o.frequency.value = freq;
+                g.gain.setValueAtTime(0.0001, t);
+                g.gain.exponentialRampToValueAtTime(0.35, t + 0.01);
+                g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+                o.connect(g); g.connect(c.destination);
+                o.start(t); o.stop(t + dur + 0.02);
+            } catch (e) { /* sem som */ }
+        }
+        if (typeof document !== 'undefined') document.addEventListener('pointerdown', contexto, { passive: true });
+        return {
+            preparar: contexto,
+            qr: function () { tom(1046, 0, 0.12); },
+            gabarito: function () { tom(880, 0, 0.1); tom(1318, 0.13, 0.18); },
+            recusa: function () { tom(330, 0, 0.18, 'square'); tom(247, 0.22, 0.26, 'square'); }
+        };
+    })();
+
+    /* Faixa grande sobre a câmera: verde quando leu, vermelha quando recusou a foto. */
+    function selo(el, tipo, texto) {
+        var s = el.querySelector('#selo-cam');
+        if (!s) return;
+        s.className = 'selo-cam ' + tipo;
+        s.textContent = texto;
+        s.hidden = false;
+        clearTimeout(selo.t);
+        selo.t = setTimeout(function () { s.hidden = true; }, tipo === 'erro' ? 4000 : 2800);
+    }
+
     function avisoFoto() {
         return '<div class="aviso">' + ic('alerta') + '<span>A foto do cartão fica guardada por 3 dias e depois é apagada. Depois disso, para ler de novo, é preciso fotografar o cartão outra vez. As respostas e a nota continuam guardadas.</span></div>';
     }
+
+    var MOTIVO_CURTO = {
+        cortado: 'Faltam marcas pretas: enquadre o cartão inteiro, com boa luz.',
+        cantos: 'Não achei os quatro cantos: enquadre o cartão inteiro.',
+        torto: 'Foto torta ou papel curvo: deixe a folha reta e o celular de frente.'
+    };
 
     function pararCamera() {
         cameraParada = true;
@@ -362,6 +417,10 @@
         var qrPronto = '';
         var identidadeMostrada = '';
         var canvas = document.createElement('canvas');   /* lê o cartão: até 1280 de largura */
+        var ultimoLido = null;   /* a leitura do último quadro, para dizer por que a foto foi recusada */
+        var recusas = 0;
+        var recusaAvisada = false;
+        Som.preparar();
         var canvasQr = document.createElement('canvas'); /* lê o QR: na resolução cheia da câmera */
         function quadro() {
             if (cameraParada) return;
@@ -396,17 +455,38 @@
                     var geo = MontarGabarito.geometria({ total: Object.keys(p.gabarito).length, alternativas: p.alternativas || 5 });
                     var lido = MaluOMR.ler(img, geo, { codigo: comCodigo(p), limiarMarcada: st.ajustes.limiar });
                     var nitido = nitidez(img);
+                    ultimoLido = lido;
                     el.querySelectorAll('.canto').forEach(function (c) { c.classList.toggle('aceso', !!(lido.ok && nitido > 12)); });
                     return { lido: lido, nitido: nitido };
                 }
             });
             dica.textContent = passo.dica;
+            /* foto recusada (cortada, torta, papel curvo): diz o motivo e, se continuar
+               assim, avisa com um bipe grave uma vez por folha */
+            if (passo.acao === 'esperar' && passo.identidade && ultimoLido && ultimoLido.recusada) {
+                dica.textContent = MOTIVO_CURTO[ultimoLido.recusada] || passo.dica;
+                recusas++;
+                if (recusas >= 6 && !recusaAvisada) {
+                    recusaAvisada = true;
+                    Som.recusa();
+                    if (navigator.vibrate) navigator.vibrate([80, 60, 80]);
+                    selo(el, 'erro', '✖ Foto recusada. ' + (MOTIVO_CURTO[ultimoLido.recusada] || 'Fotografe de novo.'));
+                }
+            } else if (passo.acao !== 'esperar' || (ultimoLido && ultimoLido.ok)) {
+                recusas = 0;
+            }
+            ultimoLido = null;
             var quem = passo.identidade;
             if (quem && quem.texto !== identidadeMostrada) {
                 identidadeMostrada = quem.texto;
+                recusaAvisada = false;
+                recusas = 0;
                 mostrarQrLido(saidaQr, quem.texto);
                 if (quem.nota) saidaQr.textContent += ' ' + quem.nota;
                 if (navigator.vibrate) navigator.vibrate(40);
+                Som.qr();
+                var qrQuem = window.MaluQrProva ? MaluQrProva.ler(quem.texto) : null;
+                selo(el, 'ok', '✔ QR lido' + (qrQuem ? ': ' + (qrQuem.nome || 'sem nome') + ' · ' + qrQuem.turma + ' nº ' + parseInt(qrQuem.numero, 10) : '') + '. Agora o gabarito.');
             } else if (!quem && identidadeMostrada) {
                 identidadeMostrada = '';
                 saidaQr.textContent = AJUDA_QR;
@@ -420,6 +500,12 @@
                 el.querySelector('#flash').classList.add('vai');
                 var jpeg = canvas.toDataURL('image/jpeg', 0.7);
                 var item = registrar(p, lido, jpeg);
+                Som.gabarito();
+                if (navigator.vibrate) navigator.vibrate([40, 40, 40]);
+                recusaAvisada = false;
+                recusas = 0;
+                selo(el, item.revisar ? 'atencao' : 'ok', (item.revisar ? '✔ Gabarito lido, com dúvida para revisar: ' : '✔ Gabarito lido: ') +
+                    (item.nome ? item.nome + ' · ' : '') + resumoCurto(p, lido, item));
                 var li = document.createElement('li');
                 li.innerHTML = '<span>' + esc((item.turma ? item.turma + ' · ' : '') + (item.lista != null ? 'Lista ' + item.lista : 'Sem número')) + '</span><span>' +
                     esc(resumoCurto(p, lido, item) + (item.revisar ? ' · revisar' : '')) + '</span>';
@@ -541,7 +627,8 @@
                 revisar = true;
             }
         });
-        var id = 'lei-' + p.id + '-' + (aluno ? aluno.copiaId : ('lista-' + lista)) + '-' + Date.now().toString(36);
+        /* O banco guarda a leitura com um uuid: com outro formato de id ela não era gravada. */
+        var id = novoUuid();
         var expira = new Date(Date.now() + 3 * 86400000).toISOString();
         var item = {
             id: id,
@@ -589,6 +676,16 @@
         return item;
     }
 
+    function novoUuid() {
+        if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+        var b = new Uint8Array(16);
+        if (window.crypto && crypto.getRandomValues) crypto.getRandomValues(b);
+        else for (var i = 0; i < 16; i++) b[i] = Math.floor(Math.random() * 256);
+        b[6] = (b[6] & 15) | 64; b[8] = (b[8] & 63) | 128;
+        var h = Array.prototype.map.call(b, function (x) { return (x + 256).toString(16).slice(1); }).join('');
+        return h.slice(0, 8) + '-' + h.slice(8, 12) + '-' + h.slice(12, 16) + '-' + h.slice(16, 20) + '-' + h.slice(20);
+    }
+
     function guardarLocal() {
         try {
             var leves = st.leituras.map(function (l) {
@@ -623,6 +720,8 @@
 
     async function receberArquivos(p, files, lista) {
         var arr = Array.prototype.slice.call(files || []);
+        var recusadas = 0, registradas = 0;
+        Som.preparar();
         for (var i = 0; i < arr.length; i++) {
             var file = arr[i];
             var li = document.createElement('li');
@@ -648,7 +747,13 @@
                         alvo = outra;
                     }
                     var lido = MaluOMR.ler(folha.imagem, MontarGabarito.geometria({ total: Object.keys(alvo.gabarito).length, alternativas: alvo.alternativas || 5 }), { codigo: comCodigo(alvo), limiarMarcada: st.ajustes.limiar });
+                    if (lido.recusada) {
+                        recusadas++;
+                        textos.push('Cartão ' + (k + 1) + ': foto recusada. ' + (MOTIVO_CURTO[lido.recusada] || '') + ' Não registrei.' + (qr ? ' QR da prova: ' + qr.nome + ' · ' + qr.turma + '.' : ''));
+                        continue;
+                    }
                     if (!MaluIdentificar.leituraPlausivel(lido)) {
+                        recusadas++;
                         textos.push('Cartão ' + (k + 1) + ': não li as marcas.' + (qr ? ' QR da prova: ' + qr.nome + ' · ' + qr.turma + ' · ' + qr.codigo + '.' : ''));
                         continue;
                     }
@@ -664,6 +769,7 @@
                     }
                     lido.qrTexto = qrTexto;
                     var item = registrar(alvo, lido, null);
+                    registradas++;
                     textos.push('Cartão ' + (k + 1) + ': ' + (alvo !== p ? '[' + alvo.titulo + '] ' : '') + (qr ? (qr.nome || ('lista ' + item.lista)) + ' · ' : '') + resumoCurto(alvo, lido, item) + (item.revisar ? ' · revisar' : ''));
                 }
                 li.lastElementChild.textContent = textos.join(' ');
@@ -671,7 +777,8 @@
                 li.lastElementChild.textContent = 'Não consegui ler este arquivo. Se for PDF, exporte as páginas como foto.';
             }
         }
-        U.toast('Envio concluído.');
+        if (recusadas) Som.recusa(); else if (registradas) Som.gabarito();
+        U.toast(recusadas ? 'Envio concluído: ' + recusadas + (recusadas === 1 ? ' foto recusada. Veja abaixo e fotografe de novo.' : ' fotos recusadas. Veja abaixo e fotografe de novo.') : 'Envio concluído.');
     }
 
     function arquivoParaImagem(file) {
@@ -827,11 +934,21 @@
         var p = l && st.provas.filter(function (x) { return x.id === l.provaId; })[0];
         if (!l || !p) return { html: topo('Aluno', '', '#/resultados') + '<p>Leitura não encontrada.</p>' };
         var n = notaDe(l, p);
+        var duvidas = 0;
         var grade = Object.keys(p.gabarito).map(function (q) {
             var r = (l.respostas || {})[q] || {};
             var ok = r.status === 'marcada' && r.valor === p.gabarito[q];
-            return '<div class="' + (ok ? 'ok' : 'erra') + '"><b>' + q + '</b>' + esc(r.valor || '—') + '</div>';
+            /* dupla ou fraca não é erro: é dúvida, e fica em laranja até alguém revisar */
+            if (r.status === 'dupla' || r.status === 'ambigua') {
+                duvidas++;
+                var rot = r.status === 'dupla' ? 'dupla ' + String(r.valor || '').split('').join('/') : (r.valor ? r.valor + '?' : '?');
+                return '<div class="duvida"><b>' + q + '</b>' + esc(rot) + '</div>';
+            }
+            return '<div class="' + (ok ? 'ok' : 'erra') + '"><b>' + q + '</b>' + esc(r.valor || 'em branco') + '</div>';
         }).join('');
+        var avisoDuvida = '';
+        if (duvidas) avisoDuvida = '<p class="aviso-duvida">' + duvidas + (duvidas === 1 ? ' questão com dúvida' : ' questões com dúvida') +
+            ' (em laranja). A nota só vale depois de revisar em Revisar.</p>' + grade;
         var foto = l.imagemExpira ? '<p class="suave">Foto disponível até ' + U.dataBR(l.imagemExpira) + '. Depois disso é preciso fotografar de novo para reler.</p>' : '<p class="suave">Sem foto guardada. Para reler, fotografe o cartão de novo.</p>';
         var cod = '';
         if (l.codigoProva) {
@@ -847,7 +964,7 @@
             html: '<div class="pilha">' + topo(esc(nomeVisivel(p, l)), esc(l.turma) + ' · lista ' + esc(l.lista), '#/resultados') +
                 '<div class="cartao"><p class="nota" style="font-size:2rem;color:var(--verde-esc)">' + fmtNota(n) + '</p>' +
                 '<p class="suave">Questões: ' + U.fmt(n.base == null ? 0 : n.base) + (n.ponto === 1 ? ' · código +1' : '') + '</p>' +
-                cod + foto + '<div class="q-grade">' + grade + '</div></div></div>'
+                cod + foto + avisoDuvida + '<div class="q-grade">' + grade + '</div></div></div>'
         };
     };
 
