@@ -424,6 +424,8 @@
                 problemas.push('o arquivo é de outra prova (chave ' + guardado.chaveProva + '); este espaço é da prova importada ' + importada.chave);
             } else if (importada && !guardado.chaveProva) {
                 problemas.push('o arquivo não tem a chave da prova importada (' + importada.chave + '): o QR sairá sem chave');
+            } else if (!guardado.chaveProva && guardado.tipo === 'pdf') {
+                problemas.push('este PDF não tem a chave da prova: o QR sairá sem ela e o Malu Gabaritos não vai achar a prova. Salve o PDF de novo pelo botão de imprimir do Montador');
             }
             alvoTexto.textContent = nome + (sufixo || '') + (guardado.chaveProva ? ' · prova ' + guardado.chaveProva : '') + (problemas.length ? ' · ⚠ ' + problemas.join('; ') : '');
         });
