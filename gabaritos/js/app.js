@@ -9,6 +9,8 @@
     var navEl = document.getElementById('nav');
     var faixa = document.getElementById('faixa');
     var CHAVE = 'malu-gabaritos-estado';
+    /* Quem toca em "Continuar na demonstração" fica nela até fechar a aba. */
+    var QUER_DEMO = 'malu-gabaritos-quer-demo';
 
     var st = carregar();
 
@@ -151,8 +153,9 @@
         telaEl.innerHTML = tela.html;
         if (tela.montar) tela.montar(telaEl);
         desenharNav(nome);
-        faixa.hidden = st.modo !== 'demo';
-        faixa.textContent = st.modo === 'demo' ? 'Demonstração · dados fictícios · nada foi gravado no servidor' : '';
+        var naDemo = st.modo === 'demo' && nome !== 'entrar';
+        faixa.hidden = !naDemo;
+        faixa.textContent = naDemo ? 'Demonstração · dados fictícios · nada foi gravado no servidor' : '';
         persistir();
     }
 
@@ -220,7 +223,7 @@
                     a.addEventListener('click', function () { st.provaSel = a.getAttribute('data-prova'); });
                 });
                 var sair = el.querySelector('#sair');
-                if (sair) sair.onclick = async function () { await MaluNuvem.sair(); semearDemo(); location.hash = '#/inicio'; rotear(); };
+                if (sair) sair.onclick = async function () { await MaluNuvem.sair(); semearDemo(); location.hash = '#/entrar'; };
             }
         };
     };
@@ -234,7 +237,10 @@
                 '<button class="btn primario grande" type="submit">Entrar</button></form>' +
                 '<button class="btn bloco" type="button" id="ficar-demo">Continuar na demonstração</button></div>',
             montar: function (el) {
-                el.querySelector('#ficar-demo').onclick = function () { semearDemo(); location.hash = '#/inicio'; };
+                el.querySelector('#ficar-demo').onclick = function () {
+                    try { sessionStorage.setItem(QUER_DEMO, '1'); } catch (e) { /* sem sessionStorage */ }
+                    semearDemo(); location.hash = '#/inicio';
+                };
                 el.querySelector('#form-entrar').onsubmit = async function (e) {
                     e.preventDefault();
                     var erro = el.querySelector('#erro-entrar');
@@ -1207,8 +1213,20 @@
 
     window.addEventListener('hashchange', function () { pararCamera(); rotear(); });
 
+    /* Sem ninguém logado, o Gabaritos abre na tela de Entrar. A demonstração
+       continua a um toque, no botão "Continuar na demonstração". */
+    function querDemo() {
+        try { return sessionStorage.getItem(QUER_DEMO) === '1'; } catch (e) { return false; }
+    }
+
     semearDemo();
     MaluNuvem.sessao().then(function (s) {
         if (s) return carregarConta();
-    }).catch(function () {}).then(rotear);
+    }).catch(function () {}).then(function () {
+        var h = (location.hash || '').replace(/^#\/?/, '');
+        if (st.modo === 'demo' && !querDemo() && (h === '' || h === 'inicio')) {
+            history.replaceState(null, '', '#/entrar');
+        }
+        rotear();
+    });
 })();
