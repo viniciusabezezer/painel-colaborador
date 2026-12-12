@@ -60,7 +60,7 @@
         if (st.modo === 'demo') return true;
         var eu = st.perfil;
         if (!eu || !p) return false;
-        if (eu.papel === 'gestao') return false;
+        if (eu.papel === 'gestao') return true;
         if (eu.papel === 'pca' && eu.area === p.componente) return true;
         if (eu.papel === 'professor') {
             if ((p.codigos || []).some(function (c) { return c.professorId && c.professorId === eu.id; })) return true;
@@ -267,7 +267,7 @@
         var corrige = podeCorrigir(p);
         return {
             html: '<div class="pilha">' + topo(esc(p.titulo), esc(p.serie) + 'ª série · ' + esc(p.componenteNome) + ' · <span class="chip">Travada</span> ' + seloCodigo(p), '#/inicio') +
-                (!corrige ? '<div class="aviso">' + ic('alerta') + '<span>A coordenação vê o resultado. Quem corrige é o professor da turma e o PCA da área.</span></div>' : '') +
+                (!corrige ? '<div class="aviso">' + ic('alerta') + '<span>Você vê o resultado desta prova. Quem corrige é o professor da turma, o PCA da área e a gestão.</span></div>' : '') +
                 (!comCodigo(p) ? '<div class="aviso">' + ic('alerta') + '<span>Esta prova não tem código de verificação. A nota é só das questões.</span></div>' : '') +
                 '<div class="grade c2">' + turmas + '</div>' +
                 (corrige ? '<div class="acoes3"><a class="btn primario grande" href="#/escanear">' + ic('camera') + ' Escanear com a câmera</a>' +
@@ -287,7 +287,7 @@
 
     telas.escanear = function () {
         var p = provaAtual();
-        if (!p || !podeCorrigir(p)) return { html: topo('Escanear', '', '#/prova') + '<div class="aviso">' + ic('alerta') + '<span>Só o professor da turma e o PCA corrigem.</span></div>' };
+        if (!p || !podeCorrigir(p)) return { html: topo('Escanear', '', '#/prova') + '<div class="aviso">' + ic('alerta') + '<span>Só o professor da turma, o PCA da área e a gestão corrigem.</span></div>' };
         return {
             html: '<div class="pilha">' + topo('Escanear', esc(p.titulo), '#/prova') +
                 avisoFoto() +
