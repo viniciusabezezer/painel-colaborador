@@ -412,6 +412,105 @@
     };
     var AVISO_EXPIROU = 'O QR saiu do quadro. Mostre o QR da folha de novo.';
 
+    /* ---------- conferir a leitura antes de gravar ----------
+       O leitor mostra o que leu de dois jeitos: círculos desenhados sobre a foto,
+       no lugar exato de cada bolha (assim se vê se o leitor "encaixou" no
+       cartão), e um cartão virtual com as respostas. Verde é a bolha lida como
+       marcada; laranja é dúvida ou marca dupla. Só grava ao tocar em Confirmar. */
+    var COR_BOLHA = { marcada: '#18c964', dupla: '#ff8a00', ambigua: '#ff8a00' };
+
+    function fotoConferida(origem, lido) {
+        /* recorta a foto em volta das bolhas, para elas aparecerem grandes */
+        var bs = lido.bolhas || [];
+        var x0 = 0, y0 = 0, x1 = origem.width, y1 = origem.height;
+        if (bs.length) {
+            var rmax = Math.max.apply(null, bs.map(function (b) { return b.r || 0; }));
+            var xs = bs.map(function (b) { return b.x; }), ys = bs.map(function (b) { return b.y; });
+            var mx = (Math.max.apply(null, xs) - Math.min.apply(null, xs)) * 0.12 + rmax * 4;
+            var my = (Math.max.apply(null, ys) - Math.min.apply(null, ys)) * 0.08 + rmax * 4;
+            x0 = Math.max(0, Math.floor(Math.min.apply(null, xs) - mx));
+            y0 = Math.max(0, Math.floor(Math.min.apply(null, ys) - my));
+            x1 = Math.min(origem.width, Math.ceil(Math.max.apply(null, xs) + mx));
+            y1 = Math.min(origem.height, Math.ceil(Math.max.apply(null, ys) + my));
+        }
+        var c = document.createElement('canvas');
+        c.width = Math.max(1, x1 - x0);
+        c.height = Math.max(1, y1 - y0);
+        var g = c.getContext('2d');
+        g.drawImage(origem, x0, y0, c.width, c.height, 0, 0, c.width, c.height);
+        g.translate(-x0, -y0);
+        var esp = Math.max(1.5, (rmax || 6) / 4);
+        bs.forEach(function (b) {
+            var cor = COR_BOLHA[b.estado];
+            g.beginPath();
+            g.arc(b.x, b.y, Math.max(3, b.r * 1.15), 0, Math.PI * 2);
+            if (cor) {
+                g.fillStyle = cor === COR_BOLHA.marcada ? 'rgba(24,201,100,.45)' : 'rgba(255,138,0,.5)';
+                g.fill();
+                g.lineWidth = esp * 1.6;
+                g.strokeStyle = cor;
+            } else {
+                g.lineWidth = Math.max(1, esp * 0.7);
+                g.strokeStyle = 'rgba(40,120,255,.85)';
+            }
+            g.stroke();
+        });
+        return c;
+    }
+
+    function cartaoVirtual(p, lido) {
+        var letras = 'ABCDEFGH'.slice(0, p.alternativas || 5).split('');
+        var qs = Object.keys(p.gabarito).sort(function (a, b) { return a - b; });
+        var linhas = qs.map(function (q) {
+            var r = (lido.respostas || {})[q] || { status: 'branca', valor: '' };
+            var duvida = r.status === 'dupla' || r.status === 'ambigua';
+            var marcadas = String(r.valor || '').replace(/[^A-H]/g, '');
+            var nota = r.status === 'dupla' ? 'dupla' : r.status === 'ambigua' ? 'dúvida' : r.status === 'branca' ? 'em branco' : '';
+            return '<div class="cv-linha' + (duvida ? ' cv-duvida' : '') + '"><span class="cv-q">' + esc(q) + '</span>' +
+                letras.map(function (l) {
+                    var on = marcadas.indexOf(l) >= 0;
+                    return '<span class="cv-b' + (on ? (duvida ? ' cv-laranja' : ' cv-cheia') : '') + '">' + l + '</span>';
+                }).join('') + '<span class="cv-nota">' + esc(nota) + '</span></div>';
+        }).join('');
+        var cod = '';
+        if (lido.codigo) cod = '<p class="cv-codigo">Código de verificação lido: <b>' + esc(lido.codigo.texto) + '</b></p>';
+        return '<div class="cartao-virtual">' + linhas + '</div>' + cod;
+    }
+
+    /* Tela de conferência. confirmar() grava; refazer() volta ao 2º passo. */
+    function telaConferir(o) {
+        fecharTelaCheia();
+        var t = document.getElementById('conferir-cam');
+        if (!t) {
+            t = document.createElement('div');
+            t.id = 'conferir-cam';
+            t.setAttribute('role', 'dialog');
+            t.setAttribute('aria-modal', 'true');
+            document.body.appendChild(t);
+        }
+        t.className = 'conferir-cam' + (o.duvidas ? ' com-duvida' : '');
+        t.innerHTML = '<div class="conferir-topo"><b>' + (o.duvidas ? '! Confira: ' + o.duvidas + (o.duvidas > 1 ? ' questões com dúvida' : ' questão com dúvida') : '✔ Confira a leitura') + '</b>' +
+            '<span>' + esc(o.quem) + '</span></div>' +
+            '<div class="conferir-corpo"><div class="conferir-foto"></div>' +
+            '<div><p class="conferir-ajuda">Compare com o papel. <span class="cv-b cv-cheia">A</span> lida como marcada · <span class="cv-b cv-laranja">A</span> dúvida ou dupla.</p>' + o.cartao + '</div></div>' +
+            '<div class="conferir-acoes"><button type="button" class="btn" id="conferir-refazer">↺ Ler de novo</button>' +
+            '<button type="button" class="btn primario" id="conferir-ok">✔ Confirmar e gravar</button></div>';
+        t.querySelector('.conferir-foto').appendChild(o.foto);
+        t.hidden = false;
+        var feito = false;
+        function fim(acao) {
+            if (feito) return;
+            feito = true;
+            t.hidden = true;
+            t.innerHTML = '';
+            acao();
+        }
+        t.querySelector('#conferir-ok').addEventListener('click', function () { fim(o.confirmar); });
+        t.querySelector('#conferir-refazer').addEventListener('click', function () { fim(o.refazer); });
+        fecharConferir.atual = function () { fim(function () {}); };
+    }
+    function fecharConferir() { if (fecharConferir.atual) fecharConferir.atual(); fecharConferir.atual = null; }
+
     function avisoFoto() {
         return '<div class="aviso">' + ic('alerta') + '<span>A foto do cartão fica guardada por 3 dias e depois é apagada. Depois disso, para ler de novo, é preciso fotografar o cartão outra vez. As respostas e a nota continuam guardadas.</span></div>';
     }
@@ -425,6 +524,7 @@
     function pararCamera() {
         cameraParada = true;
         fecharTelaCheia();
+        fecharConferir();
         var v = document.getElementById('video');
         if (v && v.srcObject) {
             v.srcObject.getTracks().forEach(function (t) { t.stop(); });
@@ -478,13 +578,14 @@
         var ultimoLido = null;   /* a leitura do último quadro, para dizer por que a foto foi recusada */
         var recusas = 0;
         var recusaAvisada = false;
+        var conferindo = false;   /* a tela de conferência está aberta: a câmera espera */
         Som.preparar();
         var canvasQr = document.createElement('canvas'); /* lê o QR: na resolução cheia da câmera */
         function quadro() {
             if (cameraParada) return;
             requestAnimationFrame(quadro);
             var agora = Date.now();
-            if (agora - ultimo < 280 || !video.videoWidth) return;
+            if (conferindo || agora - ultimo < 280 || !video.videoWidth) return;
             ultimo = agora;
             if (agora - ultimoQr > 700 && !lendoQr) {
                 ultimoQr = agora;
@@ -561,30 +662,54 @@
             } else if (passo.aviso) saidaQr.textContent = passo.aviso;
             if (passo.acao === 'registrar') {
                 var lido = passo.lido;
+                var quemLeu = passo.identidade;
                 lido.qrTexto = passo.qrTexto;
                 el.querySelector('#flash').classList.remove('vai');
                 void el.querySelector('#flash').offsetWidth;
                 el.querySelector('#flash').classList.add('vai');
                 var jpeg = canvas.toDataURL('image/jpeg', 0.7);
-                var item = registrar(p, lido, jpeg);
-                if (item.revisar) Som.duvida(); else Som.gabarito();
-                recusaAvisada = false;
-                recusas = 0;
-                telaCheia(item.revisar ? 'laranja' : 'verde', item.revisar ? '!' : '✔',
-                    item.revisar ? 'Gabarito lido, com dúvida' : 'Gabarito lido',
-                    (item.nome ? item.nome + ' · ' : '') + resumoCurto(p, lido, item) + (item.revisar ? ' · revise depois em Revisar' : ''),
-                    'Próxima folha: comece pelo QR da prova.', 2200);
-                marcarPasso(el, 1);
-                dica.textContent = DICA_CLARA['Folha lida. Mostre o QR da próxima.'];
-                var li = document.createElement('li');
-                li.innerHTML = '<span>' + esc((item.turma ? item.turma + ' · ' : '') + (item.lista != null ? 'Lista ' + item.lista : 'Sem número')) + '</span><span>' +
-                    esc(resumoCurto(p, lido, item) + (item.revisar ? ' · revisar' : '')) + '</span>';
-                el.querySelector('#fila-cam').prepend(li);
-                U.toast(resumoCurto(p, lido, item));
-                /* o QR colado vale para uma folha só */
-                campoQr.value = '';
-                identidadeMostrada = '';
-                saidaQr.textContent = AJUDA_QR;
+                var duvidas = Object.keys(lido.respostas || {}).filter(function (q) {
+                    var est = lido.respostas[q].status;
+                    return est === 'dupla' || est === 'ambigua';
+                }).length;
+                var qrQ = window.MaluQrProva ? MaluQrProva.ler(passo.qrTexto) : null;
+                conferindo = true;
+                if (duvidas) Som.duvida(); else Som.gabarito();
+                telaConferir({
+                    duvidas: duvidas,
+                    quem: qrQ ? (qrQ.nome || 'sem nome') + ' · ' + qrQ.turma + ' nº ' + parseInt(qrQ.numero, 10) : '',
+                    foto: fotoConferida(canvas, lido),
+                    cartao: cartaoVirtual(p, lido),
+                    confirmar: function () {
+                        var item = registrar(p, lido, jpeg);
+                        Som.qr();
+                        recusaAvisada = false;
+                        recusas = 0;
+                        telaCheia(item.revisar ? 'laranja' : 'verde', item.revisar ? '!' : '✔',
+                            item.revisar ? 'Gravado, com dúvida' : 'Gravado',
+                            (item.nome ? item.nome + ' · ' : '') + resumoCurto(p, lido, item) + (item.revisar ? ' · revise depois em Revisar' : ''),
+                            'Próxima folha: comece pelo QR da prova.', 1600);
+                        marcarPasso(el, 1);
+                        dica.textContent = DICA_CLARA['Folha lida. Mostre o QR da próxima.'];
+                        var li = document.createElement('li');
+                        li.innerHTML = '<span>' + esc((item.turma ? item.turma + ' · ' : '') + (item.lista != null ? 'Lista ' + item.lista : 'Sem número')) + '</span><span>' +
+                            esc(resumoCurto(p, lido, item) + (item.revisar ? ' · revisar' : '')) + '</span>';
+                        el.querySelector('#fila-cam').prepend(li);
+                        /* o QR colado vale para uma folha só */
+                        campoQr.value = '';
+                        identidadeMostrada = '';
+                        saidaQr.textContent = AJUDA_QR;
+                        conferindo = false;
+                    },
+                    refazer: function () {
+                        /* nada foi gravado: a mesma folha volta ao 2º passo */
+                        fluxo.devolver(quemLeu, Date.now());
+                        marcarPasso(el, 2);
+                        dica.textContent = '2º passo: aponte de novo para o gabarito.';
+                        U.toast('Nada foi gravado. Aponte de novo para o gabarito.');
+                        conferindo = false;
+                    }
+                });
             }
         }
         requestAnimationFrame(quadro);

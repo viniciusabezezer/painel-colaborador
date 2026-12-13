@@ -413,3 +413,26 @@ html.alto-contraste .cartao, html.alto-contraste .nav, html.alto-contraste .topo
 .passos-cam li b { display: inline-grid; place-items: center; width: 1.7em; height: 1.7em; border-radius: 50%; background: #fff; color: var(--verde-esc); }
 .passos-cam li.agora { background: var(--verde); color: #fff; border-color: var(--verde-esc); }
 .passos-cam li.feito { opacity: .6; }
+
+/* conferir a leitura antes de gravar: foto com as bolhas desenhadas e cartão virtual */
+.conferir-cam { position: fixed; inset: 0; z-index: 60; background: #0d1410; color: #fff; display: grid; grid-template-rows: auto 1fr auto;
+  padding: calc(env(safe-area-inset-top) + 10px) 12px calc(env(safe-area-inset-bottom) + 12px); gap: 10px; }
+.conferir-cam[hidden] { display: none; }
+.conferir-topo { background: #12803f; border-radius: 14px; padding: 10px 14px; display: grid; gap: 2px; text-align: center; }
+.conferir-topo b { font-size: 1.25rem; }
+.conferir-topo span { font-size: 1rem; opacity: .95; }
+.conferir-cam.com-duvida .conferir-topo { background: #c25e00; }
+.conferir-corpo { overflow: auto; display: grid; gap: 12px; align-content: start; }
+.conferir-foto canvas { display: block; width: 100%; max-height: 46vh; object-fit: contain; border-radius: 10px; background: #000; }
+.conferir-ajuda { margin: 0 0 8px; font-size: .9rem; opacity: .9; line-height: 1.8; }
+.conferir-acoes { display: grid; grid-template-columns: 1fr 1.4fr; gap: 10px; }
+.conferir-acoes .btn { min-height: 58px; font-size: 1.05rem; }
+.cartao-virtual { background: #fff; color: #111; border-radius: 12px; padding: 10px; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 4px 14px; }
+.cv-linha { display: flex; align-items: center; gap: 5px; padding: 2px 4px; border-radius: 8px; }
+.cv-linha.cv-duvida { background: #ffe7cc; }
+.cv-q { width: 2em; text-align: right; font-weight: 800; margin-right: 4px; }
+.cv-b { display: inline-grid; place-items: center; width: 1.75em; height: 1.75em; border-radius: 50%; border: 2px solid #9aa59f; font-size: .78rem; font-weight: 700; color: #59625d; }
+.cv-b.cv-cheia { background: #12803f; border-color: #12803f; color: #fff; }
+.cv-b.cv-laranja { background: #ff8a00; border-color: #c25e00; color: #fff; }
+.cv-nota { font-size: .78rem; font-weight: 700; color: #a34b00; margin-left: 4px; }
+.cv-codigo { margin: 8px 0 0; font-size: .95rem; }
