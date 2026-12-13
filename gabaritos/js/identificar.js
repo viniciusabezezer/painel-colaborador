@@ -195,6 +195,22 @@
 
         return {
             identidade: function () { return identidade; },
+            /* Desfaz a última leitura que ainda não foi gravada: a folha volta ao
+               passo do gabarito com o mesmo QR, sem precisar mostrar o QR de novo. */
+            devolver: function (quem, agora) {
+                if (!quem) return;
+                identidade = { texto: quem.texto, qr: quem.qr, vistoEm: agora, nota: quem.nota || '' };
+                estavel = [];
+                lida = '';
+            },
+            /* A folha deste QR já tem leitura gravada e o corretor passou para a
+               próxima: o QR é esquecido e não vira identidade enquanto continuar
+               no quadro. */
+            descartar: function (texto) {
+                identidade = null;
+                estavel = [];
+                lida = texto || '';
+            },
             quadro: function (e) {
                 var aviso = e.qrTexto ? entregarQr(e.qrTexto, e.agora) : '';
                 var folhaJaLida = !!e.qrTexto && e.qrTexto === lida;
