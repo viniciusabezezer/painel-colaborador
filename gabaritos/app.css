@@ -436,3 +436,8 @@ html.alto-contraste .cartao, html.alto-contraste .nav, html.alto-contraste .topo
 .cv-b.cv-laranja { background: #ff8a00; border-color: #c25e00; color: #fff; }
 .cv-nota { font-size: .78rem; font-weight: 700; color: #a34b00; margin-left: 4px; }
 .cv-codigo { margin: 8px 0 0; font-size: .95rem; }
+.conferir-cam.ja-lida { background: #c25e00; grid-template-rows: 1fr auto; }
+.ja-lida-corpo { display: grid; align-content: center; justify-items: center; gap: 10px; text-align: center; }
+.ja-lida-nota { margin: 6px 0 0; font-size: 1.1rem; font-weight: 700; background: rgba(0,0,0,.22); padding: 8px 14px; border-radius: 12px; }
+.conferir-cam.ja-lida .btn:not(.primario) { background: rgba(255,255,255,.92); color: #6b3300; border-color: #fff; }
+.conferir-cam.ja-lida .btn.primario { background: #fff; color: #c25e00; border-color: #fff; }

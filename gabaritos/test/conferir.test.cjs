@@ -36,3 +36,15 @@ test('devolver sem identidade não faz nada', () => {
     fluxo.devolver(null, 0);
     assert.equal(fluxo.identidade(), null);
 });
+
+test('descartar: o QR de uma folha já gravada não vira identidade enquanto estiver no quadro', () => {
+    const fluxo = Id.criarFluxo({ aceitar: () => ({ ok: true }) });
+    const r = fluxo.quadro({ agora: 0, qrTexto: qr, ler: () => ({ lido, nitido: 40 }) });
+    assert.ok(r.identidade);
+    fluxo.descartar(qr);
+    assert.equal(fluxo.identidade(), null);
+    const de_novo = fluxo.quadro({ agora: 300, qrTexto: qr, ler: () => ({ lido, nitido: 40 }) });
+    assert.equal(de_novo.acao, 'esperar');
+    assert.equal(de_novo.identidade, null);
+    assert.equal(de_novo.dica, 'Folha lida. Mostre o QR da próxima.');
+});

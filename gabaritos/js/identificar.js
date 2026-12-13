@@ -203,6 +203,14 @@
                 estavel = [];
                 lida = '';
             },
+            /* A folha deste QR já tem leitura gravada e o corretor passou para a
+               próxima: o QR é esquecido e não vira identidade enquanto continuar
+               no quadro. */
+            descartar: function (texto) {
+                identidade = null;
+                estavel = [];
+                lida = texto || '';
+            },
             quadro: function (e) {
                 var aviso = e.qrTexto ? entregarQr(e.qrTexto, e.agora) : '';
                 var folhaJaLida = !!e.qrTexto && e.qrTexto === lida;

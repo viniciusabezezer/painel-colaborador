@@ -509,6 +509,37 @@
         t.querySelector('#conferir-refazer').addEventListener('click', function () { fim(o.refazer); });
         fecharConferir.atual = function () { fim(function () {}); };
     }
+    function telaJaLida(o) {
+        fecharTelaCheia();
+        var t = document.getElementById('conferir-cam');
+        if (!t) {
+            t = document.createElement('div');
+            t.id = 'conferir-cam';
+            t.setAttribute('role', 'dialog');
+            t.setAttribute('aria-modal', 'true');
+            document.body.appendChild(t);
+        }
+        t.className = 'conferir-cam ja-lida';
+        t.innerHTML = '<div class="ja-lida-corpo"><div class="tela-cam-icone">!</div>' +
+            '<div class="tela-cam-titulo">Prova já lida e registrada</div>' +
+            '<div class="tela-cam-detalhe">' + esc(o.quem) + '</div>' +
+            '<div class="tela-cam-detalhe">' + esc(o.detalhe) + '</div>' +
+            '<p class="ja-lida-nota">Nada foi gravado de novo.</p></div>' +
+            '<div class="conferir-acoes"><button type="button" class="btn" id="ja-lida-trocar">Substituir leitura</button>' +
+            '<button type="button" class="btn primario" id="ja-lida-ok">Próxima folha</button></div>';
+        t.hidden = false;
+        var feito = false;
+        function fim(acao) {
+            if (feito) return;
+            feito = true;
+            t.hidden = true;
+            t.innerHTML = '';
+            acao();
+        }
+        t.querySelector('#ja-lida-ok').addEventListener('click', function () { fim(o.proxima); });
+        t.querySelector('#ja-lida-trocar').addEventListener('click', function () { fim(o.substituirLeitura); });
+        fecharConferir.atual = function () { fim(function () {}); };
+    }
     function fecharConferir() { if (fecharConferir.atual) fecharConferir.atual(); fecharConferir.atual = null; }
 
     function avisoFoto() {
@@ -579,6 +610,38 @@
         var recusas = 0;
         var recusaAvisada = false;
         var conferindo = false;   /* a tela de conferência está aberta: a câmera espera */
+        var substituir = '';      /* QR da folha cuja leitura gravada o corretor quer trocar */
+        var avisoRepetido = '';   /* QR cujo aviso de "já lida" está valendo enquanto ele estiver no quadro */
+        var qrVistoEm = 0;
+
+        /* A folha deste QR já foi lida e gravada: avisa e não grava de novo, a não
+           ser que o corretor escolha substituir. */
+        function avisarJaLida(quem, anterior) {
+            conferindo = true;
+            avisoRepetido = quem.texto;
+            Som.expirou();
+            var qrQ = window.MaluQrProva ? MaluQrProva.ler(quem.texto) : null;
+            telaJaLida({
+                quem: (anterior.nome || (qrQ && qrQ.nome) || 'sem nome') + (qrQ ? ' · ' + qrQ.turma + ' nº ' + parseInt(qrQ.numero, 10) : ''),
+                detalhe: resumoCurto(p, anterior, anterior) + (anterior.lidoEm ? ' · gravada em ' + horaCurta(anterior.lidoEm) : ''),
+                proxima: function () {
+                    fluxo.descartar(quem.texto);
+                    identidadeMostrada = '';
+                    marcarPasso(el, 1);
+                    dica.textContent = DICA_CLARA['Folha lida. Mostre o QR da próxima.'];
+                    saidaQr.textContent = 'Prova já lida e registrada. Nada foi gravado de novo.';
+                    conferindo = false;
+                },
+                substituirLeitura: function () {
+                    substituir = quem.texto;
+                    fluxo.devolver(quem, Date.now());
+                    marcarPasso(el, 2);
+                    dica.textContent = '2º passo: aponte para o gabarito. A leitura nova vai substituir a anterior.';
+                    saidaQr.textContent = 'Substituindo a leitura gravada desta folha.';
+                    conferindo = false;
+                }
+            });
+        }
         Som.preparar();
         var canvasQr = document.createElement('canvas'); /* lê o QR: na resolução cheia da câmera */
         function quadro() {
@@ -600,6 +663,9 @@
             }
             var qrTexto = qrPronto;
             qrPronto = '';
+            /* o QR saiu do quadro por um tempo: se voltar, avisa de novo */
+            if (qrTexto) qrVistoEm = agora;
+            else if (avisoRepetido && agora - qrVistoEm > 2500) avisoRepetido = '';
             if (!qrTexto && window.MaluQrProva && MaluQrProva.ler(campoQr.value)) qrTexto = campoQr.value.trim();
             var passo = fluxo.quadro({
                 agora: agora,
@@ -621,6 +687,14 @@
             });
             dica.textContent = DICA_CLARA[passo.dica] || passo.dica;
             marcarPasso(el, passo.identidade ? 2 : 1);
+            /* o QR da folha que acabou de ser gravada apareceu de novo */
+            if (passo.dica === 'Folha lida. Mostre o QR da próxima.' && qrTexto && avisoRepetido !== qrTexto) {
+                var gravada = leituraDoQr(p, qrTexto);
+                if (gravada) {
+                    avisarJaLida({ texto: qrTexto, qr: window.MaluQrProva ? MaluQrProva.ler(qrTexto) : null, nota: '' }, gravada);
+                    return;
+                }
+            }
             /* foto recusada (cortada, torta, papel curvo): diz o motivo e, se continuar
                assim, avisa com um bipe grave uma vez por folha */
             if (passo.acao === 'esperar' && passo.identidade && ultimoLido && ultimoLido.recusada) {
@@ -643,6 +717,11 @@
                 recusas = 0;
                 mostrarQrLido(saidaQr, quem.texto);
                 if (quem.nota) saidaQr.textContent += ' ' + quem.nota;
+                var jaLida = substituir === quem.texto ? null : leituraDoQr(p, quem.texto);
+                if (jaLida) {
+                    avisarJaLida(quem, jaLida);
+                    return;
+                }
                 Som.qr();
                 var qrQuem = window.MaluQrProva ? MaluQrProva.ler(quem.texto) : null;
                 telaCheia('verde', '✔', 'QR da prova lido',
@@ -681,7 +760,13 @@
                     foto: fotoConferida(canvas, lido),
                     cartao: cartaoVirtual(p, lido),
                     confirmar: function () {
-                        var item = registrar(p, lido, jpeg);
+                        var item = registrar(p, lido, jpeg, substituir === passo.qrTexto);
+                        substituir = '';
+                        if (item.jaLida) {
+                            /* gravada por outro aparelho enquanto esta lia */
+                            avisarJaLida(quemLeu, item.jaLida);
+                            return;
+                        }
                         Som.qr();
                         recusaAvisada = false;
                         recusas = 0;
@@ -702,6 +787,7 @@
                         conferindo = false;
                     },
                     refazer: function () {
+                        /* a escolha de substituir continua valendo para a mesma folha */
                         /* nada foi gravado: a mesma folha volta ao 2º passo */
                         fluxo.devolver(quemLeu, Date.now());
                         marcarPasso(el, 2);
@@ -801,7 +887,30 @@
         }).catch(function () { return porJsQr(); });
     }
 
-    function registrar(p, lido, jpeg) {
+    /* A folha é a mesma quando é da mesma prova, da mesma turma e do mesmo
+       número da lista (é o que o QR diz). Vale também para leituras que vieram
+       do banco, que guardam turma e lista. */
+    function mesmaTurma(a, b) { return String(a || '').trim().toUpperCase() === String(b || '').trim().toUpperCase(); }
+    function leituraDaFolha(p, turma, lista, copiaId) {
+        return st.leituras.filter(function (l) {
+            if (l.provaId !== p.id) return false;
+            if (copiaId && l.copiaId && l.copiaId === copiaId) return true;
+            return lista != null && l.lista != null && Number(l.lista) === Number(lista) && mesmaTurma(l.turma, turma);
+        })[0] || null;
+    }
+    function leituraDoQr(p, qrTexto) {
+        var qr = window.MaluQrProva ? MaluQrProva.ler(qrTexto) : null;
+        if (!qr) return null;
+        var aluno = MaluIdentificar.alunoDoQr(p.alunos, qr);
+        return leituraDaFolha(p, aluno ? aluno.turma : qr.turma, parseInt(qr.numero, 10), aluno ? aluno.copiaId : null);
+    }
+    function horaCurta(iso) {
+        try { return new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; }
+    }
+
+    /* substituir: o corretor pediu para trocar a leitura já gravada desta folha.
+       Sem isso, uma folha já lida não é gravada de novo: devolve { jaLida }. */
+    function registrar(p, lido, jpeg, substituir) {
         var qr = (window.MaluQrProva && lido.qrTexto) ? MaluQrProva.ler(lido.qrTexto) : null;
         /* Quem é o aluno vem só do QR: o cartão não tem número da lista. */
         var ident = MaluIdentificar.resolver({ qr: qr, alunos: p.alunos, exigirChave: !!p.chave });
@@ -848,11 +957,13 @@
             imagemLocal: jpeg || null,
             confianca: lido.erroPx == null ? 0.5 : Math.max(0, 1 - lido.erroPx / 8)
         };
-        var anterior = st.leituras.filter(function (l) {
-            return l.provaId === p.id && l.copiaId && l.copiaId === item.copiaId;
-        })[0];
-        if (anterior && (anterior.confianca || 0) > item.confianca) return item;
-        st.leituras = st.leituras.filter(function (l) { return !(l.provaId === p.id && l.copiaId && l.copiaId === item.copiaId); });
+        var anterior = leituraDaFolha(p, item.turma, item.lista, item.copiaId);
+        if (anterior && !substituir) return { jaLida: anterior };
+        if (anterior) {
+            /* mesmo id: no banco a leitura nova grava por cima da antiga */
+            item.id = anterior.id;
+            st.leituras = st.leituras.filter(function (l) { return l !== anterior; });
+        }
         st.leituras.push(item);
         if (st.modo !== 'demo') {
             MaluNuvem.salvarLeitura(item);
@@ -915,7 +1026,7 @@
 
     async function receberArquivos(p, files, lista) {
         var arr = Array.prototype.slice.call(files || []);
-        var recusadas = 0, registradas = 0;
+        var recusadas = 0, registradas = 0, jaLidas = 0;
         Som.preparar();
         for (var i = 0; i < arr.length; i++) {
             var file = arr[i];
@@ -964,6 +1075,12 @@
                     }
                     lido.qrTexto = qrTexto;
                     var item = registrar(alvo, lido, null);
+                    if (item.jaLida) {
+                        jaLidas++;
+                        textos.push('Cartão ' + (k + 1) + ': prova já lida e registrada (' + (item.jaLida.nome || qr.nome || '') + ' · ' + qr.turma + ' nº ' + parseInt(qr.numero, 10) +
+                            ', ' + resumoCurto(alvo, item.jaLida, item.jaLida) + ', em ' + horaCurta(item.jaLida.lidoEm) + '). Não gravei de novo. Para trocar a leitura, leia esta folha pela câmera e escolha Substituir.');
+                        continue;
+                    }
                     registradas++;
                     textos.push('Cartão ' + (k + 1) + ': ' + (alvo !== p ? '[' + alvo.titulo + '] ' : '') + (qr ? (qr.nome || ('lista ' + item.lista)) + ' · ' : '') + resumoCurto(alvo, lido, item) + (item.revisar ? ' · revisar' : ''));
                 }
@@ -972,8 +1089,11 @@
                 li.lastElementChild.textContent = 'Não consegui ler este arquivo. Se for PDF, exporte as páginas como foto.';
             }
         }
-        if (recusadas) Som.recusa(); else if (registradas) Som.gabarito();
-        U.toast(recusadas ? 'Envio concluído: ' + recusadas + (recusadas === 1 ? ' foto recusada. Veja abaixo e fotografe de novo.' : ' fotos recusadas. Veja abaixo e fotografe de novo.') : 'Envio concluído.');
+        if (recusadas) Som.recusa(); else if (jaLidas) Som.expirou(); else if (registradas) Som.gabarito();
+        var avisos = [];
+        if (recusadas) avisos.push(recusadas + (recusadas === 1 ? ' foto recusada' : ' fotos recusadas'));
+        if (jaLidas) avisos.push(jaLidas + (jaLidas === 1 ? ' prova já lida e registrada' : ' provas já lidas e registradas'));
+        U.toast(avisos.length ? 'Envio concluído: ' + avisos.join(' e ') + '. Veja abaixo.' : 'Envio concluído.');
     }
 
     function arquivoParaImagem(file) {
