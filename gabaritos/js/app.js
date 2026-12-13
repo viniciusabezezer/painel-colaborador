@@ -291,8 +291,9 @@
         return {
             html: '<div class="pilha">' + topo('Escanear', esc(p.titulo), '#/prova') +
                 avisoFoto() +
-                '<div class="camera" id="camera"><video id="video" playsinline autoplay muted></video><div class="moldura"><i class="canto tl"></i><i class="canto tr"></i><i class="canto bl"></i><i class="canto br"></i></div><div class="dica"><span id="dica-cam">Mostre o QR da folha primeiro.</span></div><div class="flash" id="flash"></div><div class="selo-cam" id="selo-cam" role="status" aria-live="assertive" hidden></div></div>' +
-                '<p class="suave" id="qr-lido">Em cada folha: primeiro o QR, depois o gabarito.</p>' +
+                '<ol class="passos-cam" id="passos-cam"><li class="agora" data-passo="1"><b>1</b> QR da prova</li><li data-passo="2"><b>2</b> Gabarito</li></ol>' +
+                '<div class="camera" id="camera"><video id="video" playsinline autoplay muted></video><div class="moldura"><i class="canto tl"></i><i class="canto tr"></i><i class="canto bl"></i><i class="canto br"></i></div><div class="dica"><span id="dica-cam">1º passo: aponte a câmera para o QR da prova.</span></div><div class="flash" id="flash"></div></div>' +
+                '<p class="suave" id="qr-lido">Em cada folha: 1º o QR da prova, 2º o gabarito.</p>' +
                 '<label class="suave">Sem leitura do QR? Cole o texto dele aqui <input class="campo" id="colar-qr" placeholder="MLSPROVA1|… ou o código antigo, com o nome na linha de baixo" autocomplete="off"></label>' +
                 '<div class="camera-barra"><button class="btn" type="button" id="parar">' + ic('pausa', 20) + ' Parar</button><a class="btn" href="#/enviar">' + ic('enviar', 20) + ' Enviar fotos</a></div>' +
                 '<p class="suave" id="cam-erro" hidden></p><ul class="fila-lidos" id="fila-cam"></ul></div>',
@@ -309,51 +310,107 @@
     /* Bipes do leitor. O navegador só toca som depois de um toque na tela, então o
        som é preparado no primeiro toque. Sem suporte a áudio, segue sem som. */
     var Som = (function () {
-        var ctx = null;
+        var ctx = null, saida = null;
         function contexto() {
             try {
                 if (!ctx) {
                     var A = window.AudioContext || window.webkitAudioContext;
                     if (!A) return null;
                     ctx = new A();
+                    /* o compressor deixa o bipe no volume máximo sem estourar */
+                    saida = ctx.createDynamicsCompressor ? ctx.createDynamicsCompressor() : null;
+                    if (saida) {
+                        saida.threshold.value = -24; saida.knee.value = 6; saida.ratio.value = 12;
+                        saida.attack.value = 0.002; saida.release.value = 0.1;
+                        var ganho = ctx.createGain();
+                        ganho.gain.value = 2.2;
+                        saida.connect(ganho); ganho.connect(ctx.destination);
+                    }
                 }
                 if (ctx.state === 'suspended') ctx.resume();
             } catch (e) { return null; }
             return ctx;
         }
+        /* duas ondas juntas (quadrada e senoidal) soam mais alto que uma só,
+           e a faixa de 1,8 a 3 kHz é a que o ouvido percebe melhor */
         function tom(freq, inicio, dur, tipo) {
             var c = contexto();
             if (!c) return;
             try {
-                var o = c.createOscillator(), g = c.createGain(), t = c.currentTime + inicio;
-                o.type = tipo || 'sine';
-                o.frequency.value = freq;
+                var t = c.currentTime + inicio, g = c.createGain();
                 g.gain.setValueAtTime(0.0001, t);
-                g.gain.exponentialRampToValueAtTime(0.35, t + 0.01);
+                g.gain.exponentialRampToValueAtTime(0.9, t + 0.008);
+                g.gain.setValueAtTime(0.9, t + dur * 0.7);
                 g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-                o.connect(g); g.connect(c.destination);
-                o.start(t); o.stop(t + dur + 0.02);
+                g.connect(saida || c.destination);
+                [tipo || 'square', 'sine'].forEach(function (forma) {
+                    var o = c.createOscillator();
+                    o.type = forma;
+                    o.frequency.value = freq;
+                    o.connect(g);
+                    o.start(t); o.stop(t + dur + 0.02);
+                });
             } catch (e) { /* sem som */ }
         }
+        function vibrar(padrao) { try { if (navigator.vibrate) navigator.vibrate(padrao); } catch (e) { /* sem vibração */ } }
         if (typeof document !== 'undefined') document.addEventListener('pointerdown', contexto, { passive: true });
         return {
             preparar: contexto,
-            qr: function () { tom(1046, 0, 0.12); },
-            gabarito: function () { tom(880, 0, 0.1); tom(1318, 0.13, 0.18); },
-            recusa: function () { tom(330, 0, 0.18, 'square'); tom(247, 0.22, 0.26, 'square'); }
+            qr: function () { vibrar(200); tom(2093, 0, 0.18); },
+            gabarito: function () { vibrar([200, 90, 300]); tom(1760, 0, 0.14); tom(2637, 0.17, 0.26); },
+            duvida: function () { vibrar([200, 90, 200, 90, 200]); tom(1760, 0, 0.14); tom(1760, 0.2, 0.14); tom(1760, 0.4, 0.14); },
+            recusa: function () { vibrar([500, 120, 500]); tom(392, 0, 0.3, 'sawtooth'); tom(262, 0.36, 0.42, 'sawtooth'); },
+            expirou: function () { vibrar([300, 100, 300]); tom(659, 0, 0.2); tom(494, 0.26, 0.3); }
         };
     })();
 
-    /* Faixa grande sobre a câmera: verde quando leu, vermelha quando recusou a foto. */
-    function selo(el, tipo, texto) {
-        var s = el.querySelector('#selo-cam');
-        if (!s) return;
-        s.className = 'selo-cam ' + tipo;
-        s.textContent = texto;
-        s.hidden = false;
-        clearTimeout(selo.t);
-        selo.t = setTimeout(function () { s.hidden = true; }, tipo === 'erro' ? 4000 : 2800);
+    /* Tela cheia colorida, como na leitura do Malu Presente: verde quando leu,
+       laranja quando leu com dúvida, vermelha quando recusou a foto. Some sozinha
+       e some ao tocar; a câmera continua ligada por baixo. */
+    function telaCheia(cor, icone, titulo, detalhe, proximo, ms) {
+        var t = document.getElementById('tela-cam');
+        if (!t) {
+            t = document.createElement('div');
+            t.id = 'tela-cam';
+            t.setAttribute('role', 'status');
+            t.setAttribute('aria-live', 'assertive');
+            t.addEventListener('click', function () { t.hidden = true; });
+            document.body.appendChild(t);
+        }
+        t.className = 'tela-cam cor-' + cor;
+        t.innerHTML = '<div class="tela-cam-corpo"><div class="tela-cam-icone">' + icone + '</div>' +
+            '<div class="tela-cam-titulo">' + esc(titulo) + '</div>' +
+            (detalhe ? '<div class="tela-cam-detalhe">' + esc(detalhe) + '</div>' : '') + '</div>' +
+            (proximo ? '<div class="tela-cam-proximo">' + esc(proximo) + '</div>' : '');
+        t.hidden = false;
+        clearTimeout(telaCheia.t);
+        telaCheia.t = setTimeout(function () { t.hidden = true; }, ms || 1800);
     }
+    function fecharTelaCheia() {
+        var t = document.getElementById('tela-cam');
+        if (t) t.hidden = true;
+        clearTimeout(telaCheia.t);
+    }
+
+    /* Marca na barra de cima em qual passo a folha está: 1 (QR) ou 2 (gabarito). */
+    function marcarPasso(el, n) {
+        el.querySelectorAll('#passos-cam li').forEach(function (li) {
+            var k = parseInt(li.getAttribute('data-passo'), 10);
+            li.classList.toggle('agora', k === n);
+            li.classList.toggle('feito', k < n);
+        });
+    }
+
+    /* As dicas do fluxo, ditas com o passo em que a pessoa está. */
+    var DICA_CLARA = {
+        'Mostre o QR da folha primeiro.': '1º passo: aponte a câmera para o QR da prova.',
+        'Folha lida. Mostre o QR da próxima.': 'Folha lida. Próxima folha: comece pelo QR da prova.',
+        'Enquadre o cartão inteiro, com as marcas pretas visíveis.': '2º passo: enquadre o gabarito inteiro, com as marcas pretas.',
+        'Chegue mais perto: a foto está tremida.': '2º passo: segure firme, a foto está tremida.',
+        'Segure firme…': '2º passo: segure firme…',
+        'Lendo…': '2º passo: lendo…'
+    };
+    var AVISO_EXPIROU = 'O QR saiu do quadro. Mostre o QR da folha de novo.';
 
     function avisoFoto() {
         return '<div class="aviso">' + ic('alerta') + '<span>A foto do cartão fica guardada por 3 dias e depois é apagada. Depois disso, para ler de novo, é preciso fotografar o cartão outra vez. As respostas e a nota continuam guardadas.</span></div>';
@@ -367,6 +424,7 @@
 
     function pararCamera() {
         cameraParada = true;
+        fecharTelaCheia();
         var v = document.getElementById('video');
         if (v && v.srcObject) {
             v.srcObject.getTracks().forEach(function (t) { t.stop(); });
@@ -410,7 +468,7 @@
         });
         var saidaQr = el.querySelector('#qr-lido');
         var campoQr = el.querySelector('#colar-qr');
-        var AJUDA_QR = 'Em cada folha: primeiro o QR, depois o gabarito.';
+        var AJUDA_QR = 'Em cada folha: 1º o QR da prova, 2º o gabarito.';
         var ultimo = 0;
         var ultimoQr = 0;
         var lendoQr = false;
@@ -460,17 +518,18 @@
                     return { lido: lido, nitido: nitido };
                 }
             });
-            dica.textContent = passo.dica;
+            dica.textContent = DICA_CLARA[passo.dica] || passo.dica;
+            marcarPasso(el, passo.identidade ? 2 : 1);
             /* foto recusada (cortada, torta, papel curvo): diz o motivo e, se continuar
                assim, avisa com um bipe grave uma vez por folha */
             if (passo.acao === 'esperar' && passo.identidade && ultimoLido && ultimoLido.recusada) {
-                dica.textContent = MOTIVO_CURTO[ultimoLido.recusada] || passo.dica;
+                dica.textContent = '2º passo: ' + (MOTIVO_CURTO[ultimoLido.recusada] || 'enquadre o gabarito inteiro.');
                 recusas++;
                 if (recusas >= 6 && !recusaAvisada) {
                     recusaAvisada = true;
                     Som.recusa();
-                    if (navigator.vibrate) navigator.vibrate([80, 60, 80]);
-                    selo(el, 'erro', '✖ Foto recusada. ' + (MOTIVO_CURTO[ultimoLido.recusada] || 'Fotografe de novo.'));
+                    telaCheia('vermelho', '✖', 'Foto do gabarito recusada', MOTIVO_CURTO[ultimoLido.recusada] || 'Fotografe de novo.',
+                        'Nada foi registrado. Continue no 2º passo: aponte de novo para o gabarito.', 2600);
                 }
             } else if (passo.acao !== 'esperar' || (ultimoLido && ultimoLido.ok)) {
                 recusas = 0;
@@ -483,15 +542,23 @@
                 recusas = 0;
                 mostrarQrLido(saidaQr, quem.texto);
                 if (quem.nota) saidaQr.textContent += ' ' + quem.nota;
-                if (navigator.vibrate) navigator.vibrate(40);
                 Som.qr();
                 var qrQuem = window.MaluQrProva ? MaluQrProva.ler(quem.texto) : null;
-                selo(el, 'ok', '✔ QR lido' + (qrQuem ? ': ' + (qrQuem.nome || 'sem nome') + ' · ' + qrQuem.turma + ' nº ' + parseInt(qrQuem.numero, 10) : '') + '. Agora o gabarito.');
+                telaCheia('verde', '✔', 'QR da prova lido',
+                    qrQuem ? (qrQuem.nome || 'sem nome') + ' · ' + qrQuem.turma + ' nº ' + parseInt(qrQuem.numero, 10) : '',
+                    '2º passo: agora aponte para o gabarito.', 1300);
             } else if (!quem && identidadeMostrada) {
                 identidadeMostrada = '';
                 saidaQr.textContent = AJUDA_QR;
             }
-            if (passo.aviso) saidaQr.textContent = passo.aviso;
+            if (passo.aviso === AVISO_EXPIROU) {
+                /* passou tempo demais entre o QR e o gabarito: a folha volta ao 1º passo */
+                saidaQr.textContent = 'O QR da prova expirou. Recomece esta folha pelo 1º passo: mostre o QR da prova de novo.';
+                Som.expirou();
+                telaCheia('laranja', '↺', 'Recomece pelo QR da prova',
+                    'Passou tempo demais entre o QR e o gabarito, e nada foi registrado.',
+                    '1º passo: mostre o QR da prova de novo. Depois, o gabarito.', 3000);
+            } else if (passo.aviso) saidaQr.textContent = passo.aviso;
             if (passo.acao === 'registrar') {
                 var lido = passo.lido;
                 lido.qrTexto = passo.qrTexto;
@@ -500,12 +567,15 @@
                 el.querySelector('#flash').classList.add('vai');
                 var jpeg = canvas.toDataURL('image/jpeg', 0.7);
                 var item = registrar(p, lido, jpeg);
-                Som.gabarito();
-                if (navigator.vibrate) navigator.vibrate([40, 40, 40]);
+                if (item.revisar) Som.duvida(); else Som.gabarito();
                 recusaAvisada = false;
                 recusas = 0;
-                selo(el, item.revisar ? 'atencao' : 'ok', (item.revisar ? '✔ Gabarito lido, com dúvida para revisar: ' : '✔ Gabarito lido: ') +
-                    (item.nome ? item.nome + ' · ' : '') + resumoCurto(p, lido, item));
+                telaCheia(item.revisar ? 'laranja' : 'verde', item.revisar ? '!' : '✔',
+                    item.revisar ? 'Gabarito lido, com dúvida' : 'Gabarito lido',
+                    (item.nome ? item.nome + ' · ' : '') + resumoCurto(p, lido, item) + (item.revisar ? ' · revise depois em Revisar' : ''),
+                    'Próxima folha: comece pelo QR da prova.', 2200);
+                marcarPasso(el, 1);
+                dica.textContent = DICA_CLARA['Folha lida. Mostre o QR da próxima.'];
                 var li = document.createElement('li');
                 li.innerHTML = '<span>' + esc((item.turma ? item.turma + ' · ' : '') + (item.lista != null ? 'Lista ' + item.lista : 'Sem número')) + '</span><span>' +
                     esc(resumoCurto(p, lido, item) + (item.revisar ? ' · revisar' : '')) + '</span>';

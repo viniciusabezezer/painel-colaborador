@@ -392,8 +392,24 @@ html.alto-contraste .cartao, html.alto-contraste .nav, html.alto-contraste .topo
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 
-/* faixa grande sobre a câmera: QR lido, gabarito lido ou foto recusada */
-.selo-cam { position: absolute; left: 8px; right: 8px; top: 8px; padding: 10px 12px; border-radius: 12px; font-weight: 700; font-size: 1rem; line-height: 1.3; color: #fff; text-align: center; box-shadow: 0 4px 14px rgba(0,0,0,.25); z-index: 3; }
-.selo-cam.ok { background: #12803f; }
-.selo-cam.atencao { background: #c27400; }
-.selo-cam.erro { background: #b3261e; }
+/* tela cheia ao ler, como no Malu Presente: verde leu, laranja leu com dúvida ou
+   recomeçar, vermelha recusou a foto */
+.tela-cam { position: fixed; inset: 0; z-index: 50; display: grid; grid-template-rows: 1fr auto; color: #fff;
+  padding: calc(env(safe-area-inset-top) + 24px) 20px calc(env(safe-area-inset-bottom) + 28px); cursor: pointer; animation: tela-cam-entra .12s ease-out; }
+.tela-cam[hidden] { display: none; }
+.tela-cam.cor-verde { background: #12803f; }
+.tela-cam.cor-laranja { background: #c25e00; }
+.tela-cam.cor-vermelho { background: #b3261e; }
+.tela-cam-corpo { display: grid; align-content: center; justify-items: center; gap: 10px; text-align: center; }
+.tela-cam-icone { font-size: clamp(4.5rem, 24vw, 8rem); line-height: 1; font-weight: 800; }
+.tela-cam-titulo { font-size: clamp(1.8rem, 8vw, 2.8rem); font-weight: 800; line-height: 1.1; }
+.tela-cam-detalhe { font-size: 1.25rem; font-weight: 600; opacity: .95; overflow-wrap: anywhere; max-width: 34ch; }
+.tela-cam-proximo { background: rgba(0, 0, 0, .28); border-radius: 16px; padding: 14px 16px; font-size: 1.2rem; font-weight: 700; text-align: center; line-height: 1.3; }
+@keyframes tela-cam-entra { from { opacity: .3; } to { opacity: 1; } }
+
+/* em que passo a folha está: 1 QR da prova, 2 gabarito */
+.passos-cam { list-style: none; margin: 0 auto; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; max-width: 520px; }
+.passos-cam li { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 10px 8px; border-radius: 12px; background: var(--verde-cl); color: var(--suave); font-weight: 700; font-size: 1rem; border: 2px solid transparent; }
+.passos-cam li b { display: inline-grid; place-items: center; width: 1.7em; height: 1.7em; border-radius: 50%; background: #fff; color: var(--verde-esc); }
+.passos-cam li.agora { background: var(--verde); color: #fff; border-color: var(--verde-esc); }
+.passos-cam li.feito { opacity: .6; }
