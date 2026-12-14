@@ -1000,3 +1000,29 @@ test('tabela de mapas ausente é reconhecida e não é um erro de leitura qualqu
     assert.equal(mapa.tabelaAusente({ code: '42501', message: 'permission denied for table mapas_salas' }), false);
     assert.equal(mapa.tabelaAusente(null), false);
 });
+
+test('mapa sem ninguém casado explica o motivo', () => {
+    const mapaDigitado = mapa.ler({
+        formato: 'malu-mapa-salas', versao: 1, salas: [{
+            sala: 'Sala 1', ordem: 1,
+            alunos: [
+                { posicao: 1, turma: '1d', numero: 2, nome: 'Estudante Fictício 02' },
+                { posicao: 2, turma: '1d', numero: 1, nome: 'Estudante Fictício 01' }
+            ]
+        }]
+    });
+    const vazia = mapa.casar(lista.lerLote(''), mapaDigitado);
+    assert.equal(vazia.casados, 0);
+    assert.match(mapa.motivoSemCasamento(lista.lerLote(''), vazia), /lista do passo 2 está vazia.*turma 1D/);
+
+    const outra = lista.lerLote('TURMA 1A\n01 - Estudante Fictício 01\n');
+    assert.match(mapa.motivoSemCasamento(outra, mapa.casar(outra, mapaDigitado)), /turma 1D e a lista do passo 2 tem a turma 1A/);
+
+    const semNumero = lista.lerLote('TURMA 1D\n07 - Estudante Fictício 07\n');
+    assert.match(mapa.motivoSemCasamento(semNumero, mapa.casar(semNumero, mapaDigitado)), /números da chamada/);
+
+    const certa = lista.lerLote('TURMA 1D\n01 - Estudante Fictício 01\n02 - Estudante Fictício 02\n');
+    const casou = mapa.casar(certa, mapaDigitado);
+    assert.equal(casou.casados, 2);
+    assert.equal(mapa.motivoSemCasamento(certa, casou), '');
+});

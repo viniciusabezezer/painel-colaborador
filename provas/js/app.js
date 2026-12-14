@@ -830,6 +830,12 @@
             ' em ' + salasComGente + (salasComGente === 1 ? ' sala.' : ' salas.');
         if (estado.mapa.avaliacao) intro.textContent += ' Mapa: ' + estado.mapa.avaliacao + '.';
         alvo.appendChild(intro);
+        const motivo = Mapa.motivoSemCasamento(estado.lote, casamento);
+        if (motivo) {
+            const porque = criar('div', 'aviso');
+            porque.textContent = motivo;
+            alvo.appendChild(porque);
+        }
 
         const nomePasso = $('avaliacao').value.trim();
         if (nomePasso && estado.mapa.avaliacao && Identificacao.normalizarNome(nomePasso) !== Identificacao.normalizarNome(estado.mapa.avaliacao)) {
