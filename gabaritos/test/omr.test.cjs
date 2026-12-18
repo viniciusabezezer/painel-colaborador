@@ -131,3 +131,15 @@ test('análise de item marca discriminação negativa e o CSV usa ponto e vírgu
     ]);
     assert.match(texto, /1º A;01;8,5/);
 });
+
+test('resultados por turma e por série agrupam sem misturar', () => {
+    const A = require('../js/analise.js');
+    const p = { gabarito: { 1: 'A', 2: 'B' } };
+    const l = (turma, a, b) => ({ turma, respostas: { 1: { status: 'marcada', valor: a }, 2: { status: 'marcada', valor: b } } });
+    const ls = [l('2ª A', 'A', 'B'), l('2º B', 'A', 'C'), l('3A', 'C', 'C')];
+    const series = A.porGrupo(ls, p, (x) => A.serieDe(x.turma));
+    assert.deepEqual(series.map((r) => [r.grupo, r.lidos]), [['2ª série', 2], ['3ª série', 1]]);
+    const turmas = A.porGrupo(ls, p, (x) => x.turma);
+    assert.equal(turmas.length, 3);
+    assert.equal(series[1].media, 0);
+});

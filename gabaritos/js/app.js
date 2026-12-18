@@ -167,7 +167,7 @@
             ['ajustes', 'ajustes', 'Ajustes']
         ];
         navEl.innerHTML = itens.map(function (it) {
-            var atual = (nome === it[0] || (it[0] === 'resultados' && (nome === 'aluno' || nome === 'itens' || nome === 'exportar'))) ? ' aria-current="page"' : '';
+            var atual = (nome === it[0] || (it[0] === 'resultados' && (nome === 'aluno' || nome === 'itens' || nome === 'exportar' || nome === 'turmas' || nome === 'series'))) ? ' aria-current="page"' : '';
             var badge = it[0] === 'revisar' && rev ? '<span class="badge">' + rev + '</span>' : '';
             return '<a href="#/' + it[0] + '"' + atual + '>' + ic(it[1], 22) + badge + it[2] + '</a>';
         }).join('');
@@ -1256,13 +1256,60 @@
         }).join('');
         return {
             html: '<div class="pilha">' + topo('Resultados', esc(p.titulo), '#/prova') +
-                '<div class="abas"><a href="#/resultados" aria-current="page">Alunos</a><a href="#/itens">Itens</a>' +
-                '<a href="#/exportar">Exportar</a></div>' +
+                abasResultados('resultados') +
                 '<div class="cartao numeros"><span>Média <b>' + (media == null ? '—' : U.fmt(media)) + '</b></span><span>Lidos <b>' + ls.length + '</b></span>' +
                 (comCodigo(p) ? '<span>Código certo <b>' + leiturasDa(p.id).filter(function (l) { return l.statusCodigo === 'correto'; }).length + '</b></span>' : '') + '</div>' +
                 '<div class="lista">' + (linhas || '<p class="suave">Nenhum cartão lido ainda.</p>') + '</div></div>'
         };
     };
+
+    function abasResultados(atual) {
+        return '<div class="abas">' + [['resultados', 'Alunos'], ['turmas', 'Turmas'], ['series', 'Séries'], ['itens', 'Itens'], ['exportar', 'Exportar']].map(function (a) {
+            return '<a href="#/' + a[0] + '"' + (a[0] === atual ? ' aria-current="page"' : '') + '>' + a[1] + '</a>';
+        }).join('') + '</div>';
+    }
+
+    function linhaGrupo(r, destino) {
+        var barras = MaluAnalise.DEGRAUS.map(function (d) {
+            var q = r.distribuicao[d] || 0;
+            return q ? '<span class="chip">' + d + ': ' + q + '</span>' : '';
+        }).join(' ');
+        var corpo = '<span><strong>' + esc(r.grupo) + '</strong><br><span class="suave">' + r.lidos + (r.lidos === 1 ? ' lido' : ' lidos') +
+            ' · média de acertos ' + (r.acertosMedios == null ? '—' : U.fmt(r.acertosMedios)) + ' de ' + r.total +
+            ' · mín. ' + (r.minimo == null ? '—' : U.fmt(r.minimo)) + ' · máx. ' + (r.maximo == null ? '—' : U.fmt(r.maximo)) +
+            ' · ' + r.seisOuMais + ' com 6 ou mais</span><br>' + barras + '</span><span class="nota">' + (r.media == null ? '—' : U.fmt(r.media)) + '</span>';
+        return destino ? '<a class="aluno-item" href="' + destino + '">' + corpo + '</a>' : '<div class="aluno-item">' + corpo + '</div>';
+    }
+
+    /* Resultados por turma e por série, com a mesma nota pela régua. */
+    function telaGrupos(modo) {
+        var p = provaAtual();
+        if (!p) return { html: '<p>Sem prova.</p>' };
+        var ls = leiturasDa(p.id);
+        var porSerie = modo === 'series';
+        var grupos = MaluAnalise.porGrupo(ls, p, function (l) {
+            return porSerie ? MaluAnalise.serieDe(l.turma) : String(l.turma || 'Sem turma');
+        });
+        var geral = MaluAnalise.resumoGrupo(ls, p);
+        var linhas = grupos.map(function (r) {
+            var destino = null;
+            if (!porSerie) {
+                var ex = ls.filter(function (l) { return String(l.turma || 'Sem turma') === r.grupo; })[0];
+                if (ex) destino = '#/resultados?turma=' + encodeURIComponent(ex.turma + '|' + ex.sala);
+            }
+            return linhaGrupo(r, destino);
+        }).join('');
+        return {
+            html: '<div class="pilha">' + topo(porSerie ? 'Resultados por série' : 'Resultados por turma', esc(p.titulo), '#/prova') +
+                abasResultados(modo) +
+                '<div class="cartao numeros"><span>Média geral <b>' + (geral.media == null ? '—' : U.fmt(geral.media)) + '</b></span><span>Lidos <b>' + geral.lidos + '</b></span>' +
+                '<span>' + (porSerie ? 'Séries' : 'Turmas') + ' <b>' + grupos.length + '</b></span></div>' +
+                '<div class="lista">' + (linhas || '<p class="suave">Nenhum cartão lido ainda.</p>') + '</div>' +
+                '<p class="suave">Os relatórios detalhados, com todas as provas, saem no Malu Presente.</p></div>'
+        };
+    }
+    telas.turmas = function () { return telaGrupos('turmas'); };
+    telas.series = function () { return telaGrupos('series'); };
 
     telas.aluno = function () {
         var id = decodeURIComponent(((st.consulta || '').split('id=')[1] || '').split('&')[0]);
@@ -1321,8 +1368,7 @@
                 '<div class="dist">' + dist + '</div></article>';
         }).join('');
         return { html: '<div class="pilha">' + topo('Análise dos itens', esc(p.titulo), '#/resultados') +
-            '<div class="abas"><a href="#/resultados">Alunos</a><a href="#/itens" aria-current="page">Itens</a>' +
-            '<a href="#/exportar">Exportar</a></div>' + cards + '</div>' };
+            abasResultados('itens') + cards + '</div>' };
     };
 
     function rotuloStatus(s) {

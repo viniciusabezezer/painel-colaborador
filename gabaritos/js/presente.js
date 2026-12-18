@@ -100,6 +100,8 @@
             turma: String(leitura.turma || '').trim(),
             lista: Number(leitura.lista),
             nota: calc.nota,
+            acertos: contagem.acertos,
+            total: contagem.total,
             status_codigo: status,
             ponto_pendente: false,
             recuperacao: null,
@@ -146,6 +148,35 @@
         };
     }
 
+    /* Resumo por questão e por turma, só com contagens: quantos alunos
+       acertaram e quantas vezes cada alternativa foi marcada. Não leva a
+       resposta de nenhum aluno. Entram só as leituras que vão no envio. */
+    function itensDoLote(prova, leituras) {
+        var gabarito = prova.gabarito || {};
+        var enviadas = (leituras || []).filter(function (l) { return !bloqueia(prova, l); });
+        return Object.keys(gabarito).map(Number).sort(function (a, b) { return a - b; }).map(function (q) {
+            var porTurma = {};
+            enviadas.forEach(function (l) {
+                var turma = String(l.turma || '').trim();
+                if (!turma) return;
+                var t = porTurma[turma] || (porTurma[turma] = { turma: turma, alunos: 0, acertos: 0, branco: 0, A: 0, B: 0, C: 0, D: 0, E: 0 });
+                var r = (l.respostas || {})[q];
+                var valor = r && typeof r === 'object' ? r.valor : r;
+                var status = r && typeof r === 'object' ? r.status : (valor ? 'marcada' : 'branca');
+                t.alunos++;
+                if (status === 'marcada' && /^[A-E]$/.test(valor)) {
+                    t[valor]++;
+                    if (valor === gabarito[q]) t.acertos++;
+                } else t.branco++;
+            });
+            return {
+                questao: q,
+                gabarito: gabarito[q],
+                por_turma: Object.keys(porTurma).sort().map(function (k) { return porTurma[k]; })
+            };
+        });
+    }
+
     function montarCorpo(op) {
         op = op || {};
         var prova = op.prova || {};
@@ -162,7 +193,8 @@
                 bimestre: bimestreNumero(prova.bimestre),
                 aplicada_em: dataAplicacao(prova)
             },
-            notas: pacote.notas
+            notas: pacote.notas,
+            itens: itensDoLote(prova, op.leituras)
         };
     }
 
@@ -334,6 +366,7 @@
         mensagemRecusa: mensagemRecusa,
         resumo: resumo,
         montarCorpo: montarCorpo,
+        itensDoLote: itensDoLote,
         assinatura: assinatura,
         motivoReenvio: motivoReenvio,
         urlNotas: urlNotas,
