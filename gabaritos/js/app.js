@@ -1285,17 +1285,31 @@
     function telaGrupos(modo) {
         var p = provaAtual();
         if (!p) return { html: '<p>Sem prova.</p>' };
-        var ls = leiturasDa(p.id);
+        /* A mesma avaliação tem uma prova por série: junta as provas do mesmo
+           componente, ano e bimestre, para comparar turmas e séries. */
+        var dig = function (v) { return String(v == null ? '' : v).replace(/\D/g, ''); };
+        var irmas = st.provas.filter(function (x) {
+            return x.componente === p.componente && String(x.ano || '') === String(p.ano || '') && dig(x.bimestre) === dig(p.bimestre);
+        });
+        if (irmas.indexOf(p) === -1) irmas.push(p);
+        var provaPorId = {};
+        var ls = [];
+        irmas.forEach(function (x) {
+            provaPorId[x.id] = x;
+            leiturasDa(x.id).forEach(function (l) { ls.push(l); });
+        });
         var porSerie = modo === 'series';
-        var grupos = MaluAnalise.porGrupo(ls, p, function (l) {
+        var provaDe = function (l) { return provaPorId[l.provaId]; };
+        var grupos = MaluAnalise.porGrupo(ls, provaDe, function (l) {
             return porSerie ? MaluAnalise.serieDe(l.turma) : String(l.turma || 'Sem turma');
         });
-        var geral = MaluAnalise.resumoGrupo(ls, p);
+        var geral = MaluAnalise.resumoGrupo(ls, provaDe);
         var linhas = grupos.map(function (r) {
             var destino = null;
             if (!porSerie) {
                 var ex = ls.filter(function (l) { return String(l.turma || 'Sem turma') === r.grupo; })[0];
-                if (ex) destino = '#/resultados?turma=' + encodeURIComponent(ex.turma + '|' + ex.sala);
+                /* a lista de alunos mostra uma prova por vez: só liga se for a aberta */
+                if (ex && ex.provaId === p.id) destino = '#/resultados?turma=' + encodeURIComponent(ex.turma + '|' + ex.sala);
             }
             return linhaGrupo(r, destino);
         }).join('');
@@ -1305,7 +1319,7 @@
                 '<div class="cartao numeros"><span>Média geral <b>' + (geral.media == null ? '—' : U.fmt(geral.media)) + '</b></span><span>Lidos <b>' + geral.lidos + '</b></span>' +
                 '<span>' + (porSerie ? 'Séries' : 'Turmas') + ' <b>' + grupos.length + '</b></span></div>' +
                 '<div class="lista">' + (linhas || '<p class="suave">Nenhum cartão lido ainda.</p>') + '</div>' +
-                '<p class="suave">Os relatórios detalhados, com todas as provas, saem no Malu Presente.</p></div>'
+                '<p class="suave">Soma as ' + irmas.length + (irmas.length === 1 ? ' prova' : ' provas') + ' de ' + esc(p.componenteNome || p.componente) + ' deste bimestre. Os relatórios detalhados saem no Malu Presente.</p></div>'
         };
     }
     telas.turmas = function () { return telaGrupos('turmas'); };

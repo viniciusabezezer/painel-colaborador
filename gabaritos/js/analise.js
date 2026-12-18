@@ -112,16 +112,18 @@
 
     /* Estatística de um grupo de leituras (uma turma, uma série). Só contagens
        e notas; nenhum nome entra aqui. */
-    function resumoGrupo(leituras, prova) {
+    function resumoGrupo(leituras, provaOuFuncao) {
+        const provaDe = typeof provaOuFuncao === 'function' ? provaOuFuncao : function () { return provaOuFuncao; };
         const notas = [];
         const acertos = [];
         const dist = {};
         DEGRAUS.forEach(function (d) { dist[d] = 0; });
         let total = 0;
         leituras.forEach(function (l) {
+            const prova = provaDe(l);
             const n = notaLeitura(l, prova);
             const c = acertosDe(l.respostas || {}, prova.gabarito || {});
-            total = c.total;
+            total = Math.max(total, c.total);
             acertos.push(c.acertos);
             if (n.nota != null) {
                 notas.push(n.nota);
@@ -143,14 +145,14 @@
     }
 
     /* Agrupa as leituras por chave(leitura) e devolve o resumo de cada grupo. */
-    function porGrupo(leituras, prova, chave) {
+    function porGrupo(leituras, provaOuFuncao, chave) {
         const mapa = {};
         leituras.forEach(function (l) {
             const k = chave(l);
             (mapa[k] = mapa[k] || []).push(l);
         });
         return Object.keys(mapa).sort(function (a, b) { return a.localeCompare(b, 'pt-BR', { numeric: true }); }).map(function (k) {
-            const r = resumoGrupo(mapa[k], prova);
+            const r = resumoGrupo(mapa[k], provaOuFuncao);
             r.grupo = k;
             return r;
         });

@@ -143,3 +143,15 @@ test('resultados por turma e por série agrupam sem misturar', () => {
     assert.equal(turmas.length, 3);
     assert.equal(series[1].media, 0);
 });
+
+test('resumo por série junta provas diferentes, cada leitura com o seu gabarito', () => {
+    const A = require('../js/analise.js');
+    const p2 = { id: 'a', gabarito: { 1: 'A', 2: 'B' } };
+    const p3 = { id: 'b', gabarito: { 1: 'C', 2: 'C' } };
+    const mapa = { a: p2, b: p3 };
+    const l = (provaId, turma, a, b) => ({ provaId, turma, respostas: { 1: { status: 'marcada', valor: a }, 2: { status: 'marcada', valor: b } } });
+    const ls = [l('a', '2A', 'A', 'B'), l('b', '3B', 'C', 'C'), l('b', '3B', 'A', 'A')];
+    const s = A.porGrupo(ls, (x) => mapa[x.provaId], (x) => A.serieDe(x.turma));
+    assert.deepEqual(s.map((r) => [r.grupo, r.lidos]), [['2ª série', 1], ['3ª série', 2]]);
+    assert.equal(s[1].acertosMedios, 1);
+});
