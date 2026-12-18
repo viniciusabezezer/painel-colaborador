@@ -148,6 +148,14 @@ test('a turma do QR é obrigatória: o mesmo número existe em outra turma', () 
     assert.match(semTurma.alertas[0].detalhe, /1C nº 7, que não está na lista desta prova/);
 });
 
+test('prova sem lista de alunos: o QR do Montador vale como identidade', () => {
+    const r = Id.resolver({ qr: Qr.ler(qrTexto('2A', '029', 'MARIA')), alunos: [] });
+    assert.equal(r.aluno, null);
+    assert.equal(r.lista, 29);
+    assert.equal(r.revisar, false, 'não vai para a revisão só por não haver lista');
+    assert.equal(r.alertas.length, 0);
+});
+
 test('sem QR ninguém é identificado: a leitura vai para revisão', () => {
     const r = Id.resolver({ qr: null, alunos: ALUNOS });
     assert.equal(r.aluno, null);

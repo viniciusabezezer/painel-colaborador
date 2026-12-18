@@ -212,23 +212,33 @@ test('conferir o código lido: certo, em branco, errado e ambíguo', () => {
     assert.equal(Codigo.conferir('PFE963', { texto: 'P?E963' }), 'ambiguo');
 });
 
-test('a nota soma 1 se o código está certo; em branco ou errado não tira nada', () => {
-    const cheio = Codigo.notaDaProva({ acertos: 10, total: 10, comCodigo: true, statusCodigo: 'correto' });
-    assert.equal(cheio.nota, 10);
-    const oito = Codigo.notaDaProva({ acertos: 8, total: 10, comCodigo: true, statusCodigo: 'correto' });
-    assert.equal(oito.nota, 9);
-    const errou = Codigo.notaDaProva({ acertos: 8, total: 10, comCodigo: true, statusCodigo: 'incorreto' });
-    assert.equal(errou.nota, 8, 'código errado não tira ponto');
-    assert.equal(errou.ponto, null);
-    const branco = Codigo.notaDaProva({ acertos: 8, total: 10, comCodigo: true, statusCodigo: 'em_branco' });
-    assert.equal(branco.nota, 8, 'código em branco não tira ponto');
-    const zero = Codigo.notaDaProva({ acertos: 0, total: 10, comCodigo: true, statusCodigo: 'em_branco' });
-    assert.equal(zero.nota, 0, 'e a nota nunca fica abaixo do que as questões deram');
-    const sem = Codigo.notaDaProva({ acertos: 8, total: 10, comCodigo: false });
-    assert.equal(sem.nota, 8);
-    assert.equal(sem.ponto, null);
-    const duvida = Codigo.notaDaProva({ acertos: 8, total: 10, comCodigo: true, statusCodigo: 'ambiguo' });
-    assert.equal(duvida.nota, null);
+test('a nota segue a régua do Guia de Provas (30 questões)', () => {
+    const casos = [[30, 10], [26, 10], [25, 9], [22, 9], [21, 8], [18, 8], [17, 7], [14, 7], [13, 6], [10, 6],
+        [9, 5], [7, 5], [6, 4], [4, 4], [3, 3], [1, 3], [0, 0]];
+    casos.forEach(([acertos, nota]) => {
+        const n = Codigo.notaDaProva({ acertos, total: 30, comCodigo: false });
+        assert.equal(n.nota, nota, acertos + ' acertos');
+        assert.equal(n.acertos, acertos);
+        assert.equal(n.total, 30);
+    });
+    assert.deepEqual(Codigo.notaDaProva({ acertos: 23, total: 30 }).faixa, [22, 25]);
+    assert.equal(Codigo.notaDaProva({ acertos: 0, total: 30 }).faixa, null, 'a régua começa em 1 acerto');
+});
+
+test('com outro número de questões, os acertos vão para a escala de 30', () => {
+    assert.equal(Codigo.notaDaProva({ acertos: 10, total: 10 }).nota, 10);
+    assert.equal(Codigo.notaDaProva({ acertos: 8, total: 10 }).nota, 9, '8/10 = 24/30');
+    assert.equal(Codigo.notaDaProva({ acertos: 1, total: 5 }).nota, 4, '1/5 = 6/30');
+});
+
+test('o código de verificação não muda a nota: ela é só a da régua', () => {
+    ['correto', 'incorreto', 'em_branco', 'ambiguo', undefined].forEach((statusCodigo) => {
+        const n = Codigo.notaDaProva({ acertos: 23, total: 30, comCodigo: true, statusCodigo });
+        assert.equal(n.nota, 9, String(statusCodigo));
+        assert.equal(n.ponto, null);
+    });
+    assert.equal(Codigo.notaDaProva({ acertos: 30, total: 30, comCodigo: true, statusCodigo: 'correto' }).nota, 10);
+    assert.equal(Codigo.notaDaProva({ acertos: 0, total: 30, comCodigo: true, statusCodigo: 'correto' }).nota, 0);
 });
 
 test('sem o código, o SVG do gabarito continua o de antes', () => {

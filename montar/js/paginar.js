@@ -761,7 +761,7 @@
                 ? ' A explicação de como montar o código está escrita dentro do enunciado da questão ' + questoesInstrucao.sort(function (a, b) { return a - b; }).join(', ') + ' de cada cópia: não instrua a turma antes, o aluno descobre lendo a prova.'
                 : '';
             f.miolo.appendChild(el('p', 'chave-codigo',
-                'Código de verificação: certo = +1 ponto na nota registrada (teto 10). Em branco ou errado = nada muda: o aluno não perde ponto. A lista dos códigos por sala e turma está na folha de códigos.' + ondeEstaAInstrucao));
+                'Código de verificação: não muda a nota (a nota é só a da régua do Guia); serve para conferir a folha. A lista dos códigos por sala e turma está na folha de códigos.' + ondeEstaAInstrucao));
         }
         return { paginas: 1 };
     }

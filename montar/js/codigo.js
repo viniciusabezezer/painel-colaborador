@@ -44,7 +44,7 @@
             'e o resultado dela (de 3 a 9) é um algarismo do código. ' +
             'Em cada grupo, siga a ordem das questões. ' +
             'Pinte uma bolha em cada uma das 6 colunas do quadro Código de verificação do cartão-resposta. ' +
-            'Código certo vale 1 ponto a mais na nota; quem deixar em branco ou errar não perde nada.';
+            'O código não muda a nota: ele serve para conferir a folha.';
     }
 
     /* O parágrafo é a instrução do código? (a diagramação usa isto) */
@@ -59,8 +59,7 @@
         '1º, 2º e 3º: em três questões, a primeira letra de uma palavra do enunciado está sublinhada, no mesmo preto do texto. Essa letra entra no código. As letras possíveis são A, C, E, F, P, R, T e V, e as três são diferentes.',
         '4º, 5º e 6º: em outras três questões há uma soma de dois números no meio da frase, escrita como o resto do texto, sem marca, sem caixa e sem sinal de igual. O algarismo do código é o resultado dessa soma, de 3 a 9.',
         'No cartão-resposta, pinte uma bolha em cada uma das 6 colunas do código.',
-        'Código certo: +1 ponto, já contado na nota desta prova.',
-        'Código em branco ou errado: nada muda na sua nota. O ponto é um bônus de quem completa o código.'
+        'O código não muda a nota: ele serve para conferir a folha.'
     ];
 
     /* ---------- SHA-256 (navegador sem crypto.subtle no file://) ---------- */
@@ -389,18 +388,34 @@
         return texto === String(esperado || '') ? 'correto' : 'incorreto';
     }
 
-    /* Nota em 0–10. O código é um bônus: certo soma 1 ponto (teto 10); em
-       branco ou errado não muda nada, a nota fica só com as questões.
-       Leitura duvidosa (`ambiguo`) fica sem nota até alguém revisar. */
+    /* Régua de notas do Guia de Provas Bimestrais (prova de 30 questões).
+       Cada faixa: [nota, acertos mínimos, acertos máximos]. */
+    const REGUA_30 = [[10, 26, 30], [9, 22, 25], [8, 18, 21], [7, 14, 17], [6, 10, 13], [5, 7, 9], [4, 4, 6], [3, 1, 3]];
+
+    /* Nota pela régua. Prova com outro número de questões: os acertos são
+       levados à escala de 30 (proporção) e a mesma régua é aplicada.
+       0 acerto fica fora da régua (ela começa em 1) e vale 0. */
+    function notaDaRegua(acertos, total) {
+        acertos = Math.max(0, acertos || 0);
+        total = total || 0;
+        if (!total) return { nota: 0, faixa: null, equivalente: 0 };
+        const equivalente = total === 30 ? Math.min(30, acertos) : Math.min(30, Math.round(acertos * 30 / total));
+        if (equivalente <= 0) return { nota: 0, faixa: null, equivalente: 0 };
+        for (let i = 0; i < REGUA_30.length; i++) {
+            const f = REGUA_30[i];
+            if (equivalente >= f[1] && equivalente <= f[2]) return { nota: f[0], faixa: [f[1], f[2]], equivalente: equivalente };
+        }
+        return { nota: 0, faixa: null, equivalente: equivalente };
+    }
+
+    /* Nota em 0–10, só pela régua do Guia. O código de verificação não muda
+       a nota (não há bônus): ele serve para conferir a folha. */
     function notaDaProva(op) {
         op = op || {};
+        const acertos = op.acertos || 0;
         const total = op.total || 0;
-        const base = total ? (op.acertos || 0) / total * 10 : 0;
-        const arred = function (n) { return Math.round(n * 10) / 10; };
-        if (!op.comCodigo) return { nota: arred(base), ponto: null, base: arred(base) };
-        if (op.statusCodigo === 'correto') return { nota: arred(Math.min(10, base + 1)), ponto: 1, base: arred(base) };
-        if (op.statusCodigo === 'ambiguo' || !op.statusCodigo) return { nota: null, ponto: null, base: arred(base), pendente: true };
-        return { nota: arred(base), ponto: null, base: arred(base) };
+        const r = notaDaRegua(acertos, total);
+        return { nota: r.nota, ponto: null, base: r.nota, acertos: acertos, total: total, faixa: r.faixa, equivalente: r.equivalente };
     }
 
     /* ---------- pistas no enunciado (só na cópia impressa) ---------- */
@@ -570,6 +585,8 @@
         verificar: verificar,
         conferir: conferir,
         notaDaProva: notaDaProva,
+        notaDaRegua: notaDaRegua,
+        REGUA_30: REGUA_30,
         sublinhar: sublinhar,
         inserirSoma: inserirSoma,
         aplicar: aplicar,

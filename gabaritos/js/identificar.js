@@ -142,7 +142,11 @@
             origem = 'qr';
             lista = parseInt(qr.numero, 10);
             aluno = alunoDoQr(entrada.alunos, qr);
-            if (!aluno) {
+            /* Prova sem lista de alunos carregada (nenhuma cópia nominal): o QR
+               impresso pelo Montador já diz turma, número e nome, e vale como
+               identidade. Só há o que conferir quando existe uma lista. */
+            var temLista = (entrada.alunos || []).length > 0;
+            if (!aluno && temLista) {
                 alertas.push({ tipo: 'aluno', campo: 'lista', detalhe: 'O QR é de ' + qr.turma + ' nº ' + lista + ', que não está na lista desta prova.' });
             }
             if (entrada.exigirChave && !qr.chave) {
