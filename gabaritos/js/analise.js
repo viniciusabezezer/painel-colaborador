@@ -102,6 +102,60 @@
         }).sort(function (a, b) { return a.questao - b.questao; });
     }
 
+    /* Série vem do número da turma: "2ª A", "2º B" e "2A" são da série 2. */
+    function serieDe(turma) {
+        const m = /(\d+)/.exec(String(turma || ''));
+        return m ? m[1] + 'ª série' : 'Sem série';
+    }
+
+    const DEGRAUS = [10, 9, 8, 7, 6, 5, 4, 3, 0];
+
+    /* Estatística de um grupo de leituras (uma turma, uma série). Só contagens
+       e notas; nenhum nome entra aqui. */
+    function resumoGrupo(leituras, prova) {
+        const notas = [];
+        const acertos = [];
+        const dist = {};
+        DEGRAUS.forEach(function (d) { dist[d] = 0; });
+        let total = 0;
+        leituras.forEach(function (l) {
+            const n = notaLeitura(l, prova);
+            const c = acertosDe(l.respostas || {}, prova.gabarito || {});
+            total = c.total;
+            acertos.push(c.acertos);
+            if (n.nota != null) {
+                notas.push(n.nota);
+                dist[n.nota] = (dist[n.nota] || 0) + 1;
+            }
+        });
+        const m = media(notas);
+        return {
+            lidos: leituras.length,
+            media: m,
+            minimo: notas.length ? Math.min.apply(null, notas) : null,
+            maximo: notas.length ? Math.max.apply(null, notas) : null,
+            desvio: notas.length ? desvio(notas) : null,
+            acertosMedios: media(acertos),
+            total: total,
+            seisOuMais: notas.filter(function (n) { return n >= 6; }).length,
+            distribuicao: dist
+        };
+    }
+
+    /* Agrupa as leituras por chave(leitura) e devolve o resumo de cada grupo. */
+    function porGrupo(leituras, prova, chave) {
+        const mapa = {};
+        leituras.forEach(function (l) {
+            const k = chave(l);
+            (mapa[k] = mapa[k] || []).push(l);
+        });
+        return Object.keys(mapa).sort(function (a, b) { return a.localeCompare(b, 'pt-BR', { numeric: true }); }).map(function (k) {
+            const r = resumoGrupo(mapa[k], prova);
+            r.grupo = k;
+            return r;
+        });
+    }
+
     function csv(linhas) {
         function cel(v) {
             const s = v == null ? '' : String(v);
@@ -115,6 +169,10 @@
         acertosDe: acertosDe,
         notaLeitura: notaLeitura,
         itens: itens,
+        serieDe: serieDe,
+        resumoGrupo: resumoGrupo,
+        porGrupo: porGrupo,
+        DEGRAUS: DEGRAUS,
         csv: csv,
         arred: arred
     };

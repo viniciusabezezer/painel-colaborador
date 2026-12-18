@@ -68,7 +68,7 @@ test('o corpo segue o contrato e não leva nome, resposta, código nem foto', fu
         loteId: '22222222-2222-4222-8222-222222222222',
         nome: pca.nome
     });
-    assert.deepEqual(Object.keys(corpo).sort(), ['enviado_por', 'lote_id', 'notas', 'prova']);
+    assert.deepEqual(Object.keys(corpo).sort(), ['enviado_por', 'itens', 'lote_id', 'notas', 'prova']);
     assert.equal(corpo.lote_id, '22222222-2222-4222-8222-222222222222');
     assert.equal(corpo.enviado_por, 'Coordenadora Fictícia');
     assert.deepEqual(corpo.prova, {
@@ -81,7 +81,7 @@ test('o corpo segue o contrato e não leva nome, resposta, código nem foto', fu
     });
     assert.equal(corpo.notas.length, 1);
     assert.deepEqual(Object.keys(corpo.notas[0]).sort(), [
-        'lista', 'nota', 'ponto_pendente', 'prazo_recuperacao', 'recuperacao', 'status_codigo', 'turma'
+        'acertos', 'lista', 'nota', 'ponto_pendente', 'prazo_recuperacao', 'recuperacao', 'status_codigo', 'total', 'turma'
     ]);
     assert.equal(corpo.notas[0].turma, '1º A');
     assert.equal(corpo.notas[0].lista, 7);
