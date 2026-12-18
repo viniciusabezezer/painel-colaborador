@@ -29,13 +29,11 @@
         return 0;
     }
 
+    /* Só a régua: o código de verificação não muda a nota. */
     function notaRegistrada(op) {
         if (global.MontarCodigo && global.MontarCodigo.notaDaProva) return global.MontarCodigo.notaDaProva(op);
         op = op || {};
         var base = notaDaRegua(op.acertos || 0, op.total || 0);
-        if (!op.comCodigo) return { nota: base, ponto: null, base: base };
-        if (op.statusCodigo === 'correto') return { nota: Math.min(10, base + 1), ponto: 1, base: base };
-        if (op.statusCodigo === 'ambiguo' || !op.statusCodigo) return { nota: null, ponto: null, base: base, pendente: true };
         return { nota: base, ponto: null, base: base };
     }
 
@@ -87,8 +85,8 @@
         return '';
     }
 
-    /* O código só soma (+1 se certo). Em branco ou errado não tira nada, então
-       não há ponto a recuperar: o Malu Presente recebe sempre sem pendência. */
+    /* A nota é só a da régua; o código não soma nem tira, então não há ponto
+       a recuperar: o Malu Presente recebe sempre sem pendência. */
     function notaDoAluno(prova, leitura) {
         var contagem = acertosDe(leitura.respostas || {}, prova.gabarito || {});
         var status = prova.codigoVerificacao ? leitura.statusCodigo : 'sem_codigo';

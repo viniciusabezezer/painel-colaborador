@@ -196,14 +196,12 @@
         return ' (' + f + ')';
     }
 
-    /* "23/30 acertos · nota 9 pela régua (22 a 25)" e, com o código certo, "+1 do código = 10". */
+    /* "23/30 acertos · nota 9 pela régua (22 a 25)". O código não muda a nota. */
     function textoNota(n) {
         if (!n) return '';
         var t = (n.acertos || 0) + '/' + (n.total || 0) + ' acertos';
         if (n.base == null) return t;
         t += ' · nota ' + U.fmt(n.base) + ' pela régua' + faixaTexto(n, true);
-        if (n.ponto === 1) t += ' · +1 do código = ' + U.fmt(n.nota);
-        if (n.pendente) t += ' · nota final depois de revisar o código';
         return t;
     }
 
@@ -1250,9 +1248,9 @@
             var n = notaDe(l, p);
             var chip = '';
             if (comCodigo(p)) {
-                if (l.statusCodigo === 'correto') chip = '<span class="chip">código +1</span>';
+                if (l.statusCodigo === 'correto') chip = '<span class="chip">código certo</span>';
                 else if (l.statusCodigo === 'ambiguo') chip = '<span class="chip laranja">código em revisão</span>';
-                else if (l.statusCodigo === 'incorreto' || l.statusCodigo === 'em_branco') chip = '<span class="chip">' + esc(rotuloStatus(l.statusCodigo)) + ' · sem bônus</span>';
+                else if (l.statusCodigo === 'incorreto' || l.statusCodigo === 'em_branco') chip = '<span class="chip">' + esc(rotuloStatus(l.statusCodigo)) + '</span>';
             }
             return '<a class="aluno-item" href="#/aluno?id=' + encodeURIComponent(l.id) + '"><span><strong>' + esc(nomeVisivel(p, l)) + '</strong><br><span class="suave">lista ' + esc(l.lista) + ' · ' + esc(l.turma) + ' · ' + esc(textoNota(n)) + '</span></span><span class="nota">' + fmtNota(n) + '</span><span class="sub">' + chip + '</span></a>';
         }).join('');
@@ -1295,15 +1293,14 @@
         if (comCodigo(p)) {
             cod += '<p>Código esperado: <span class="codigo-leitura">' + esc((alunoDe(p, l) || {}).codigo || '') + '</span></p>' +
                 '<p>Código lido: <span class="codigo-leitura">' + esc(l.codigoLido || '—') + '</span></p>';
-            if (n.ponto === 1) cod += '<p class="suave">Código certo: +1 já está nesta nota (teto 10).</p>';
-            if (l.statusCodigo === 'incorreto' || l.statusCodigo === 'em_branco') cod += '<p class="suave">Código ' + (l.statusCodigo === 'em_branco' ? 'em branco' : 'errado') + ': sem o ponto de bônus, e a nota não perde nada.</p>';
+            cod += '<p class="suave">O código não muda a nota: ela é só a da régua.</p>';
         }
         return {
             html: '<div class="pilha">' + topo(esc(nomeVisivel(p, l)), esc(l.turma) + ' · lista ' + esc(l.lista), '#/resultados') +
                 '<div class="cartao"><p class="nota" style="font-size:2rem;color:var(--verde-esc)">' + fmtNota(n) + '</p>' +
                 '<p><b>Pontos da prova:</b> ' + (n.acertos || 0) + ' de ' + (n.total || 0) + ' acertos</p>' +
                 '<p><b>Nota pela régua:</b> ' + U.fmt(n.base == null ? 0 : n.base) + esc(faixaTexto(n, false)) +
-                (n.ponto === 1 ? ' · código certo +1 = <b>' + U.fmt(n.nota) + '</b>' : '') + '</p>' +
+                '</p>' +
                 cod + foto + avisoDuvida + '<div class="q-grade">' + grade + '</div></div></div>'
         };
     };
@@ -1492,7 +1489,7 @@
         var pode = !pacote.bloqueado && motivo !== null && pacote.quantidade > 0;
         return {
             html: '<div class="pilha">' + topo('Enviar notas para o Malu Presente', esc(p.titulo), '#/prova') +
-                '<p class="suave">Vão turma, número da lista e a nota já com o +1 do código, quando há. Não vão nome, resposta, código nem foto. A administração do Malu Presente revisa e aprova antes de os pais verem.</p>' +
+                '<p class="suave">Vão turma, número da lista e a nota pela régua do Guia. Não vão nome, resposta, código nem foto. A administração do Malu Presente revisa e aprova antes de os pais verem.</p>' +
                 aviso +
                 '<section class="cartao"><h2>Resumo</h2><ul>' + (turmas || '<li>Nenhuma nota pronta.</li>') + '</ul>' +
                 '<p><strong>' + pacote.quantidade + '</strong> ' + (pacote.quantidade === 1 ? 'nota pronta' : 'notas prontas') + '.</p></section>' +
@@ -1511,7 +1508,7 @@
                     }).join('');
                     U.folha('Confirmar envio',
                         '<p>Enviar <strong>' + atual.quantidade + '</strong> ' + (atual.quantidade === 1 ? 'nota' : 'notas') + ' de ' + esc(p.titulo) + '?</p><ul>' + linhas + '</ul>' +
-                        '<p class="suave">O código certo já está somado na nota (+1, teto 10). Código em branco ou errado não tira nada.</p>' +
+                        '<p class="suave">A nota é só a da régua do Guia: o código de verificação não soma nem tira.</p>' +
                         '<button class="btn primario grande" type="button" id="confirmar-presente">Enviar agora</button>',
                         function (f) {
                             f.querySelector('#confirmar-presente').onclick = async function () {
@@ -1554,19 +1551,19 @@
         var p = provaAtual();
         return {
             html: '<div class="pilha">' + topo('Exportar', esc(p.titulo), '#/resultados') +
-                '<p class="suave">O arquivo traz turma, lista, nome e a nota, já com o +1 do código certo (teto 10). Código em branco ou errado não tira ponto. Não leva foto.</p>' +
+                '<p class="suave">O arquivo traz turma, lista, nome os acertos e a nota pela régua do Guia (o código não muda a nota). Não leva foto.</p>' +
                 '<button class="btn primario grande" type="button" id="baixar">' + ic('baixar') + ' Baixar CSV</button></div>',
             montar: function (el) {
                 el.querySelector('#baixar').onclick = function () {
                     var cab = ['turma', 'sala', 'lista', 'nome', 'acertos', 'nota'];
-                    if (comCodigo(p)) cab.push('codigo', 'situacao_codigo', 'bonus');
+                    if (comCodigo(p)) cab.push('codigo', 'situacao_codigo');
                     var linhas = [cab];
                     leiturasDa(p.id).forEach(function (l) {
                         var n = notaDe(l, p);
                         var cont = MaluAnalise.acertosDe(l.respostas, p.gabarito);
                         var row = [l.turma, l.sala, l.lista, nomeVisivel(p, l), cont.acertos, n.nota == null ? '' : String(n.nota).replace('.', ',')];
                         if (comCodigo(p)) {
-                            row.push(l.codigoLido || '', l.statusCodigo || '', l.statusCodigo === 'correto' ? 1 : 0);
+                            row.push(l.codigoLido || '', l.statusCodigo || '');
                         }
                         linhas.push(row);
                     });

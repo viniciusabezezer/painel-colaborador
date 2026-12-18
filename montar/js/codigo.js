@@ -44,7 +44,7 @@
             'e o resultado dela (de 3 a 9) é um algarismo do código. ' +
             'Em cada grupo, siga a ordem das questões. ' +
             'Pinte uma bolha em cada uma das 6 colunas do quadro Código de verificação do cartão-resposta. ' +
-            'Código certo vale 1 ponto a mais na nota; quem deixar em branco ou errar não perde nada.';
+            'O código não muda a nota: ele serve para conferir a folha.';
     }
 
     /* O parágrafo é a instrução do código? (a diagramação usa isto) */
@@ -59,8 +59,7 @@
         '1º, 2º e 3º: em três questões, a primeira letra de uma palavra do enunciado está sublinhada, no mesmo preto do texto. Essa letra entra no código. As letras possíveis são A, C, E, F, P, R, T e V, e as três são diferentes.',
         '4º, 5º e 6º: em outras três questões há uma soma de dois números no meio da frase, escrita como o resto do texto, sem marca, sem caixa e sem sinal de igual. O algarismo do código é o resultado dessa soma, de 3 a 9.',
         'No cartão-resposta, pinte uma bolha em cada uma das 6 colunas do código.',
-        'Código certo: +1 ponto, já contado na nota desta prova.',
-        'Código em branco ou errado: nada muda na sua nota. O ponto é um bônus de quem completa o código.'
+        'O código não muda a nota: ele serve para conferir a folha.'
     ];
 
     /* ---------- SHA-256 (navegador sem crypto.subtle no file://) ---------- */
@@ -409,20 +408,14 @@
         return { nota: 0, faixa: null, equivalente: equivalente };
     }
 
-    /* Nota em 0–10 pela régua do Guia. O código é um bônus: certo soma 1
-       ponto (teto 10); em branco ou errado não muda nada, a nota fica só com
-       a régua. Leitura duvidosa (`ambiguo`) fica sem nota até alguém revisar. */
+    /* Nota em 0–10, só pela régua do Guia. O código de verificação não muda
+       a nota (não há bônus): ele serve para conferir a folha. */
     function notaDaProva(op) {
         op = op || {};
         const acertos = op.acertos || 0;
         const total = op.total || 0;
         const r = notaDaRegua(acertos, total);
-        const base = r.nota;
-        const extra = { acertos: acertos, total: total, faixa: r.faixa, equivalente: r.equivalente };
-        if (!op.comCodigo) return Object.assign({ nota: base, ponto: null, base: base }, extra);
-        if (op.statusCodigo === 'correto') return Object.assign({ nota: Math.min(10, base + 1), ponto: 1, base: base }, extra);
-        if (op.statusCodigo === 'ambiguo' || !op.statusCodigo) return Object.assign({ nota: null, ponto: null, base: base, pendente: true }, extra);
-        return Object.assign({ nota: base, ponto: null, base: base }, extra);
+        return { nota: r.nota, ponto: null, base: r.nota, acertos: acertos, total: total, faixa: r.faixa, equivalente: r.equivalente };
     }
 
     /* ---------- pistas no enunciado (só na cópia impressa) ---------- */

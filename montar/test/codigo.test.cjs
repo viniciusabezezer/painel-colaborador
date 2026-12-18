@@ -231,22 +231,14 @@ test('com outro número de questões, os acertos vão para a escala de 30', () =
     assert.equal(Codigo.notaDaProva({ acertos: 1, total: 5 }).nota, 4, '1/5 = 6/30');
 });
 
-test('a nota soma 1 se o código está certo; em branco ou errado não tira nada', () => {
-    const cheio = Codigo.notaDaProva({ acertos: 30, total: 30, comCodigo: true, statusCodigo: 'correto' });
-    assert.equal(cheio.nota, 10, 'teto 10');
-    const nove = Codigo.notaDaProva({ acertos: 23, total: 30, comCodigo: true, statusCodigo: 'correto' });
-    assert.equal(nove.base, 9);
-    assert.equal(nove.nota, 10);
-    assert.equal(nove.ponto, 1);
-    const errou = Codigo.notaDaProva({ acertos: 23, total: 30, comCodigo: true, statusCodigo: 'incorreto' });
-    assert.equal(errou.nota, 9, 'código errado não tira ponto');
-    assert.equal(errou.ponto, null);
-    const branco = Codigo.notaDaProva({ acertos: 23, total: 30, comCodigo: true, statusCodigo: 'em_branco' });
-    assert.equal(branco.nota, 9, 'código em branco não tira ponto');
-    const zero = Codigo.notaDaProva({ acertos: 0, total: 30, comCodigo: true, statusCodigo: 'em_branco' });
-    assert.equal(zero.nota, 0, 'e a nota nunca fica abaixo do que as questões deram');
-    const duvida = Codigo.notaDaProva({ acertos: 23, total: 30, comCodigo: true, statusCodigo: 'ambiguo' });
-    assert.equal(duvida.nota, null);
+test('o código de verificação não muda a nota: ela é só a da régua', () => {
+    ['correto', 'incorreto', 'em_branco', 'ambiguo', undefined].forEach((statusCodigo) => {
+        const n = Codigo.notaDaProva({ acertos: 23, total: 30, comCodigo: true, statusCodigo });
+        assert.equal(n.nota, 9, String(statusCodigo));
+        assert.equal(n.ponto, null);
+    });
+    assert.equal(Codigo.notaDaProva({ acertos: 30, total: 30, comCodigo: true, statusCodigo: 'correto' }).nota, 10);
+    assert.equal(Codigo.notaDaProva({ acertos: 0, total: 30, comCodigo: true, statusCodigo: 'correto' }).nota, 0);
 });
 
 test('sem o código, o SVG do gabarito continua o de antes', () => {

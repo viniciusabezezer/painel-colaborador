@@ -100,8 +100,8 @@ test('o corpo segue o contrato e não leva nome, resposta, código nem foto', fu
     assert.equal(texto.includes('imagem'), false);
 });
 
-test('código em branco ou errado não tira ponto nem deixa pendência', function () {
-    ['incorreto', 'em_branco'].forEach(function (situacao) {
+test('o código (certo, em branco ou errado) não muda a nota nem deixa pendência', function () {
+    ['correto', 'incorreto', 'em_branco'].forEach(function (situacao) {
         const nota = Presente.montarCorpo({
             prova: prova(), leituras: [leitura({ statusCodigo: situacao })], loteId: 'a', nome: pca.nome
         }).notas[0];
@@ -116,7 +116,7 @@ test('código em branco ou errado não tira ponto nem deixa pendência', functio
     assert.equal(semAcerto.nota, 0);
 });
 
-test('código certo soma 1, prova sem código não manda situação de código', function () {
+test('acertando tudo a nota é 10, prova sem código não manda situação de código', function () {
     const certa = leitura({ statusCodigo: 'correto' });
     Object.keys(prova().gabarito).forEach(function (q) {
         certa.respostas[q] = { valor: prova().gabarito[q], status: 'marcada' };
