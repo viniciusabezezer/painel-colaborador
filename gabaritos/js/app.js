@@ -1237,6 +1237,8 @@
     /* ---------- resultados ---------- */
 
     telas.resultados = function (partes) {
+        var pedida = decodeURIComponent(((st.consulta || '').split('prova=')[1] || '').split('&')[0]);
+        if (pedida && st.provas.some(function (x) { return x.id === pedida; })) st.provaSel = pedida;
         var p = provaAtual();
         if (!p) return { html: '<p>Sem prova.</p>' };
         var turma = '';
@@ -1308,8 +1310,8 @@
             var destino = null;
             if (!porSerie) {
                 var ex = ls.filter(function (l) { return String(l.turma || 'Sem turma') === r.grupo; })[0];
-                /* a lista de alunos mostra uma prova por vez: só liga se for a aberta */
-                if (ex && ex.provaId === p.id) destino = '#/resultados?turma=' + encodeURIComponent(ex.turma + '|' + ex.sala);
+                /* a lista de alunos abre a prova a que a turma pertence */
+                if (ex) destino = '#/resultados?prova=' + encodeURIComponent(ex.provaId) + '&turma=' + encodeURIComponent(ex.turma + '|' + ex.sala);
             }
             return linhaGrupo(r, destino);
         }).join('');
