@@ -14,17 +14,29 @@
     };
     var STATUS_OK = { correto: 1, em_branco: 1, incorreto: 1, sem_codigo: 1 };
 
-    function arred(n) { return Math.round(n * 10) / 10; }
+
+    /* Régua do Guia de Provas Bimestrais (30 questões): [nota, de, até].
+       Cópia da de montar/js/codigo.js, para o servidor, que não a carrega. */
+    var REGUA_30 = [[10, 26, 30], [9, 22, 25], [8, 18, 21], [7, 14, 17], [6, 10, 13], [5, 7, 9], [4, 4, 6], [3, 1, 3]];
+
+    function notaDaRegua(acertos, total) {
+        acertos = Math.max(0, acertos || 0);
+        if (!total) return 0;
+        var eq = total === 30 ? Math.min(30, acertos) : Math.min(30, Math.round(acertos * 30 / total));
+        for (var i = 0; i < REGUA_30.length; i++) {
+            if (eq >= REGUA_30[i][1] && eq <= REGUA_30[i][2]) return REGUA_30[i][0];
+        }
+        return 0;
+    }
 
     function notaRegistrada(op) {
         if (global.MontarCodigo && global.MontarCodigo.notaDaProva) return global.MontarCodigo.notaDaProva(op);
         op = op || {};
-        var total = op.total || 0;
-        var base = total ? (op.acertos || 0) / total * 10 : 0;
-        if (!op.comCodigo) return { nota: arred(base), ponto: null, base: arred(base) };
-        if (op.statusCodigo === 'correto') return { nota: arred(Math.min(10, base + 1)), ponto: 1, base: arred(base) };
-        if (op.statusCodigo === 'ambiguo' || !op.statusCodigo) return { nota: null, ponto: null, base: arred(base), pendente: true };
-        return { nota: arred(base), ponto: null, base: arred(base) };
+        var base = notaDaRegua(op.acertos || 0, op.total || 0);
+        if (!op.comCodigo) return { nota: base, ponto: null, base: base };
+        if (op.statusCodigo === 'correto') return { nota: Math.min(10, base + 1), ponto: 1, base: base };
+        if (op.statusCodigo === 'ambiguo' || !op.statusCodigo) return { nota: null, ponto: null, base: base, pendente: true };
+        return { nota: base, ponto: null, base: base };
     }
 
     function acertosDe(respostas, gabarito) {

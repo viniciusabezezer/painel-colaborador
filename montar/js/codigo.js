@@ -389,18 +389,40 @@
         return texto === String(esperado || '') ? 'correto' : 'incorreto';
     }
 
-    /* Nota em 0–10. O código é um bônus: certo soma 1 ponto (teto 10); em
-       branco ou errado não muda nada, a nota fica só com as questões.
-       Leitura duvidosa (`ambiguo`) fica sem nota até alguém revisar. */
+    /* Régua de notas do Guia de Provas Bimestrais (prova de 30 questões).
+       Cada faixa: [nota, acertos mínimos, acertos máximos]. */
+    const REGUA_30 = [[10, 26, 30], [9, 22, 25], [8, 18, 21], [7, 14, 17], [6, 10, 13], [5, 7, 9], [4, 4, 6], [3, 1, 3]];
+
+    /* Nota pela régua. Prova com outro número de questões: os acertos são
+       levados à escala de 30 (proporção) e a mesma régua é aplicada.
+       0 acerto fica fora da régua (ela começa em 1) e vale 0. */
+    function notaDaRegua(acertos, total) {
+        acertos = Math.max(0, acertos || 0);
+        total = total || 0;
+        if (!total) return { nota: 0, faixa: null, equivalente: 0 };
+        const equivalente = total === 30 ? Math.min(30, acertos) : Math.min(30, Math.round(acertos * 30 / total));
+        if (equivalente <= 0) return { nota: 0, faixa: null, equivalente: 0 };
+        for (let i = 0; i < REGUA_30.length; i++) {
+            const f = REGUA_30[i];
+            if (equivalente >= f[1] && equivalente <= f[2]) return { nota: f[0], faixa: [f[1], f[2]], equivalente: equivalente };
+        }
+        return { nota: 0, faixa: null, equivalente: equivalente };
+    }
+
+    /* Nota em 0–10 pela régua do Guia. O código é um bônus: certo soma 1
+       ponto (teto 10); em branco ou errado não muda nada, a nota fica só com
+       a régua. Leitura duvidosa (`ambiguo`) fica sem nota até alguém revisar. */
     function notaDaProva(op) {
         op = op || {};
+        const acertos = op.acertos || 0;
         const total = op.total || 0;
-        const base = total ? (op.acertos || 0) / total * 10 : 0;
-        const arred = function (n) { return Math.round(n * 10) / 10; };
-        if (!op.comCodigo) return { nota: arred(base), ponto: null, base: arred(base) };
-        if (op.statusCodigo === 'correto') return { nota: arred(Math.min(10, base + 1)), ponto: 1, base: arred(base) };
-        if (op.statusCodigo === 'ambiguo' || !op.statusCodigo) return { nota: null, ponto: null, base: arred(base), pendente: true };
-        return { nota: arred(base), ponto: null, base: arred(base) };
+        const r = notaDaRegua(acertos, total);
+        const base = r.nota;
+        const extra = { acertos: acertos, total: total, faixa: r.faixa, equivalente: r.equivalente };
+        if (!op.comCodigo) return Object.assign({ nota: base, ponto: null, base: base }, extra);
+        if (op.statusCodigo === 'correto') return Object.assign({ nota: Math.min(10, base + 1), ponto: 1, base: base }, extra);
+        if (op.statusCodigo === 'ambiguo' || !op.statusCodigo) return Object.assign({ nota: null, ponto: null, base: base, pendente: true }, extra);
+        return Object.assign({ nota: base, ponto: null, base: base }, extra);
     }
 
     /* ---------- pistas no enunciado (só na cópia impressa) ---------- */
@@ -570,6 +592,8 @@
         verificar: verificar,
         conferir: conferir,
         notaDaProva: notaDaProva,
+        notaDaRegua: notaDaRegua,
+        REGUA_30: REGUA_30,
         sublinhar: sublinhar,
         inserirSoma: inserirSoma,
         aplicar: aplicar,

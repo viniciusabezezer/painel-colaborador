@@ -109,7 +109,7 @@ test('prova sem código ignora a faixa de baixo e não devolve código', () => {
     assert.equal(lido.codigo, null);
     assert.equal(lido.respostas[1].valor, 'E');
     const n = Codigo.notaDaProva({ acertos: 1, total: 5, comCodigo: false });
-    assert.equal(n.nota, 2);
+    assert.equal(n.nota, 4, 'régua: 1/5 equivale a 6/30, nota 4');
     assert.equal(n.ponto, null);
 });
 

@@ -188,6 +188,25 @@
 
     function fmtNota(n) { return n == null || n.nota == null ? '—' : U.fmt(n.nota); }
 
+    /* A faixa da régua de 30. Prova com outro total mostra a equivalência. */
+    function faixaTexto(n, curto) {
+        if (!n.faixa) return n.acertos ? '' : (curto ? '' : ' (nenhum acerto: a régua começa em 1)');
+        var f = n.faixa[0] + ' a ' + n.faixa[1];
+        if (n.total !== 30) return ' (equivale a ' + n.equivalente + ' de 30: faixa ' + f + ')';
+        return ' (' + f + ')';
+    }
+
+    /* "23/30 acertos · nota 9 pela régua (22 a 25)" e, com o código certo, "+1 do código = 10". */
+    function textoNota(n) {
+        if (!n) return '';
+        var t = (n.acertos || 0) + '/' + (n.total || 0) + ' acertos';
+        if (n.base == null) return t;
+        t += ' · nota ' + U.fmt(n.base) + ' pela régua' + faixaTexto(n, true);
+        if (n.ponto === 1) t += ' · +1 do código = ' + U.fmt(n.nota);
+        if (n.pendente) t += ' · nota final depois de revisar o código';
+        return t;
+    }
+
     /* ---------- início ---------- */
 
     var telas = {};
@@ -773,7 +792,7 @@
                         telaCheia(item.revisar ? 'laranja' : 'verde', item.revisar ? '!' : '✔',
                             item.revisar ? 'Gravado, com dúvida' : 'Gravado',
                             (item.nome ? item.nome + ' · ' : '') + resumoCurto(p, lido, item) + (item.revisar ? ' · revise depois em Revisar' : ''),
-                            'Próxima folha: comece pelo QR da prova.', 1600);
+                            'Próxima folha: comece pelo QR da prova.', 2600);
                         marcarPasso(el, 1);
                         dica.textContent = DICA_CLARA['Folha lida. Mostre o QR da próxima.'];
                         var li = document.createElement('li');
@@ -823,18 +842,14 @@
     /* item: a leitura já registrada. Com ele, o código é conferido com o do
        aluno identificado pelo QR. */
     function resumoCurto(p, lido, item) {
-        var ac = 0;
-        var total = Object.keys(p.gabarito).length;
-        Object.keys(p.gabarito).forEach(function (q) {
-            var r = lido.respostas[q];
-            if (r && r.status === 'marcada' && r.valor === p.gabarito[q]) ac++;
-        });
+        var stc = null;
         var cod = '';
         if (comCodigo(p) && lido.codigo) {
-            var stc = item && item.statusCodigo ? item.statusCodigo : MontarCodigo.conferir(codigoEsperado(p, item && item.lista), lido.codigo);
+            stc = item && item.statusCodigo ? item.statusCodigo : MontarCodigo.conferir(codigoEsperado(p, item && item.lista), lido.codigo);
             cod = stc === 'correto' ? ' · código certo' : (stc === 'em_branco' ? ' · código em branco' : ' · código ' + stc);
         }
-        return ac + '/' + total + ' acertos' + cod;
+        var n = MaluAnalise.notaLeitura({ respostas: lido.respostas || {}, statusCodigo: stc || (comCodigo(p) ? 'em_branco' : null) }, p);
+        return textoNota(n) + cod;
     }
 
     function codigoEsperado(p, lista, turma) {
@@ -1169,9 +1184,14 @@
         } else if (campo && campo.tipo === 'codigo') {
             botoes = '<p class="suave">Código lido: <span class="codigo-leitura">' + esc(l.codigoLido || '') + '</span></p><p class="suave">Confirme o código de 6 caracteres (letras A C E F P R T V e algarismos 3 a 9).</p><input class="campo" id="cod-rev" value="' + esc((l.codigoLido || '').replace(/[_?]/g, '')) + '" maxlength="6">';
         }
+        var soIdentidade = !campo && (l.alertas || []).some(function (a) { return a.tipo === 'aluno' || a.tipo === 'chave'; });
+        if (soIdentidade) {
+            botoes = '<p class="suave">Confira o nome e a turma da folha. Se for este aluno, toque em Confirmar: a leitura sai da revisão e a nota pode ir ao Malu Presente.</p>';
+        }
         return {
             html: '<div class="pilha">' + topo('Revisão', itens.length + ' cartão(ões) com dúvida', '#/prova') +
                 '<article class="cartao revisao"><h2>' + esc(nomeVisivel(p, l)) + '</h2><p class="suave">' + esc(l.turma) + ' · lista ' + esc(l.lista) + '</p>' +
+                '<p><b>' + esc(textoNota(notaDe(l, p))) + '</b></p>' +
                 (l.alertas || []).map(function (a) { return '<p>' + esc(a.detalhe) + '</p>'; }).join('') +
                 botoes + '<button class="btn primario grande" type="button" id="resolver">Confirmar e seguir</button></article></div>',
             montar: function (el) {
@@ -1193,7 +1213,10 @@
                     }
                     l.alertas = (l.alertas || []).filter(function (a) {
                         if (campo && campo.tipo === 'questao') return a.campo !== 'q' + campo.q;
-                        return a.tipo !== 'codigo';
+                        if (campo && campo.tipo === 'codigo') return a.tipo !== 'codigo';
+                        /* sem questão nem código em dúvida: o professor confirmou
+                           quem é o aluno (QR fora da lista, ou sem a chave) */
+                        return a.tipo !== 'codigo' && a.tipo !== 'aluno' && a.tipo !== 'chave';
                     });
                     l.revisar = pendenteAinda(l);
                     if (st.modo !== 'demo') MaluNuvem.salvarLeitura(l);
@@ -1231,7 +1254,7 @@
                 else if (l.statusCodigo === 'ambiguo') chip = '<span class="chip laranja">código em revisão</span>';
                 else if (l.statusCodigo === 'incorreto' || l.statusCodigo === 'em_branco') chip = '<span class="chip">' + esc(rotuloStatus(l.statusCodigo)) + ' · sem bônus</span>';
             }
-            return '<a class="aluno-item" href="#/aluno?id=' + encodeURIComponent(l.id) + '"><span><strong>' + esc(nomeVisivel(p, l)) + '</strong><br><span class="suave">lista ' + esc(l.lista) + ' · ' + esc(l.turma) + '</span></span><span class="nota">' + fmtNota(n) + '</span><span class="sub">' + chip + '</span></a>';
+            return '<a class="aluno-item" href="#/aluno?id=' + encodeURIComponent(l.id) + '"><span><strong>' + esc(nomeVisivel(p, l)) + '</strong><br><span class="suave">lista ' + esc(l.lista) + ' · ' + esc(l.turma) + ' · ' + esc(textoNota(n)) + '</span></span><span class="nota">' + fmtNota(n) + '</span><span class="sub">' + chip + '</span></a>';
         }).join('');
         return {
             html: '<div class="pilha">' + topo('Resultados', esc(p.titulo), '#/prova') +
@@ -1278,7 +1301,9 @@
         return {
             html: '<div class="pilha">' + topo(esc(nomeVisivel(p, l)), esc(l.turma) + ' · lista ' + esc(l.lista), '#/resultados') +
                 '<div class="cartao"><p class="nota" style="font-size:2rem;color:var(--verde-esc)">' + fmtNota(n) + '</p>' +
-                '<p class="suave">Questões: ' + U.fmt(n.base == null ? 0 : n.base) + (n.ponto === 1 ? ' · código +1' : '') + '</p>' +
+                '<p><b>Pontos da prova:</b> ' + (n.acertos || 0) + ' de ' + (n.total || 0) + ' acertos</p>' +
+                '<p><b>Nota pela régua:</b> ' + U.fmt(n.base == null ? 0 : n.base) + esc(faixaTexto(n, false)) +
+                (n.ponto === 1 ? ' · código certo +1 = <b>' + U.fmt(n.nota) + '</b>' : '') + '</p>' +
                 cod + foto + avisoDuvida + '<div class="q-grade">' + grade + '</div></div></div>'
         };
     };

@@ -87,7 +87,7 @@ test('o corpo segue o contrato e não leva nome, resposta, código nem foto', fu
     assert.equal(corpo.notas[0].lista, 7);
     assert.equal(typeof corpo.notas[0].nota, 'number');
     assert.ok(corpo.notas[0].nota >= 0 && corpo.notas[0].nota <= 10);
-    assert.equal(corpo.notas[0].nota, 8, 'código errado não tira ponto: a nota é a das questões');
+    assert.equal(corpo.notas[0].nota, 9, 'código errado não tira ponto: a nota é a das questões');
     assert.equal(corpo.notas[0].status_codigo, 'incorreto');
     assert.equal(corpo.notas[0].ponto_pendente, false);
     assert.equal(corpo.notas[0].recuperacao, null);
@@ -105,7 +105,7 @@ test('código em branco ou errado não tira ponto nem deixa pendência', functio
         const nota = Presente.montarCorpo({
             prova: prova(), leituras: [leitura({ statusCodigo: situacao })], loteId: 'a', nome: pca.nome
         }).notas[0];
-        assert.equal(nota.nota, 8, situacao + ': a nota é só a das questões');
+        assert.equal(nota.nota, 9, situacao + ': a nota é só a das questões');
         assert.equal(nota.status_codigo, situacao);
         assert.equal(nota.ponto_pendente, false);
         assert.equal(nota.recuperacao, null);
@@ -136,7 +136,7 @@ test('código certo soma 1, prova sem código não manda situação de código',
     }).notas[0];
     assert.equal(sem.status_codigo, 'sem_codigo');
     assert.equal(sem.recuperacao, null);
-    assert.equal(sem.nota, 8);
+    assert.equal(sem.nota, 9, 'régua: 4/5 = 24/30, nota 9');
 });
 
 test('leitura na revisão bloqueia o envio inteiro', async function () {
