@@ -93,3 +93,18 @@ test('não conta alternativa que a questão não tem no distrator', () => {
     const r = P.cruzar({ secoes: [{ id: 's1', ordem: 0 }], questoes: qs, leituras: [{ turma: '1A', lista: 1, respostas: { 1: m('E') } }] });
     assert.equal(r.itens[0].distrator, null);
 });
+
+test('acerto por habilidade junta as questões do mesmo código, das menos acertadas para as mais', () => {
+    const itens = [
+        { id: 'a', numero: 1, objetiva: true, geral: { acertos: 8, alunos: 10 } },
+        { id: 'b', numero: 2, objetiva: true, geral: { acertos: 2, alunos: 10 } },
+        { id: 'c', numero: 3, objetiva: true, geral: { acertos: 6, alunos: 10 } },
+        { id: 'd', numero: 4, objetiva: false, geral: { acertos: 0, alunos: 0 } },
+        { id: 'e', numero: 5, objetiva: true, geral: { acertos: 5, alunos: 10 } }
+    ];
+    const cls = { a: { bncc: 'X' }, b: { bncc: 'Y' }, c: { bncc: 'X' }, d: { bncc: 'X' }, e: { bncc: null } };
+    const r = P.porHabilidade(itens, cls, 'bncc');
+    assert.deepEqual(r.map((g) => [g.codigo, g.numeros, g.acertos, g.respostas]), [['Y', [2], 2, 10], ['X', [1, 3], 14, 20]]);
+    assert.equal(r[1].proporcao, 0.7);
+    assert.deepEqual(P.porHabilidade(itens, {}, 'descritor'), []);
+});

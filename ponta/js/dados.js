@@ -1,7 +1,9 @@
 /* Malu na Ponta do Lápis · leitura dos dados.
 
-   Mesmo Supabase do Montador e do Malu Gabaritos. Este app só lê: as regras do
-   banco (RLS) decidem o que cada pessoa vê, igual nos outros dois. */
+   Mesmo Supabase do Montador e do Malu Gabaritos. Provas, questões e leituras
+   só são lidas. A única escrita é a confirmação do descritor e da habilidade
+   de cada questão (ponta_classificacoes); o banco guarda o valor anterior no
+   histórico. As regras do banco (RLS) decidem o que cada pessoa vê e muda. */
 (function (global) {
     'use strict';
 
@@ -56,7 +58,7 @@
         };
     }
 
-    /* Provas fechadas que já têm cartão lido, com a contagem por turma. */
+    /* Provas fechadas, com a contagem de cartões lidos por turma (pode ser zero). */
     async function provas() {
         var c = obter();
         var r = await c.from('montador_provas').select('id,titulo,componente,serie,bimestre,ano,situacao').eq('situacao', 'travada');
@@ -75,7 +77,18 @@
         return lista.map(function (p) {
             var cc = conta[p.id] || { lidos: 0, turmas: {} };
             return Object.assign(p, { lidos: cc.lidos, turmas: cc.turmas });
-        }).filter(function (p) { return p.lidos > 0; });
+        });
+    }
+
+    /* Matriz de referência (SPAECE e BNCC): lida uma vez por sessão. */
+    var matriz = null;
+    async function lerMatriz() {
+        if (matriz) return matriz;
+        var r = await obter().from('ponta_matriz').select('id,matriz,codigo,codigo_novo,topico,texto,fonte');
+        if (r.error) return {};
+        matriz = {};
+        (r.data || []).forEach(function (m) { matriz[m.id] = m; });
+        return matriz;
     }
 
     /* Tudo de uma prova: seções, questões e leituras. */
@@ -87,7 +100,12 @@
         var q = await c.from('montador_questoes').select('id,secao_id,ordem,dados').eq('prova_id', id);
         var l = await c.from('corretor_leituras').select('id,turma,lista,nome_lista,respostas').eq('prova_id', id);
         if (s.error || q.error || l.error) throw new Error('Não consegui ler esta prova.');
+        var k = await c.from('ponta_classificacoes').select('questao_id,numero,descritor,bncc,justificativa,situacao,sugestao,atualizada_em').eq('prova_id', id);
+        var classificacoes = {};
+        (k.data || []).forEach(function (row) { classificacoes[row.questao_id] = row; });
         return {
+            matriz: await lerMatriz(),
+            classificacoes: classificacoes,
             prova: provaDaLinha(p.data),
             secoes: s.data || [],
             questoes: q.data || [],
@@ -95,6 +113,17 @@
                 return { id: row.id, turma: row.turma, lista: row.lista, nome: row.nome_lista || '', respostas: row.respostas || {} };
             })
         };
+    }
+
+    /* Confirma ou troca o descritor e a habilidade de uma questão. */
+    async function salvarClassificacao(questaoId, valores) {
+        var r = await obter().from('ponta_classificacoes').update({
+            descritor: valores.descritor || null,
+            bncc: valores.bncc || null,
+            situacao: valores.situacao
+        }).eq('questao_id', questaoId).select('questao_id,numero,descritor,bncc,justificativa,situacao,sugestao,atualizada_em');
+        if (r.error || !r.data || !r.data.length) throw new Error('Não consegui salvar. Confira se você tem acesso a esta prova.');
+        return r.data[0];
     }
 
     /* Imagem da questão: baixada com a sessão de quem está vendo. */
@@ -118,6 +147,7 @@
         perfil: perfil,
         provas: provas,
         prova: prova,
+        salvarClassificacao: salvarClassificacao,
         imagem: imagem
     };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

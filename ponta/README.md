@@ -20,3 +20,12 @@ texto das questões.
 ## Testes
 
     node --test ponta/test/*.test.cjs
+
+## Descritores e habilidades
+
+Cada questão objetiva das provas fechadas tem uma sugestão de descritor do SPAECE
+(Língua Portuguesa e Matemática) e de habilidade da BNCC do Ensino Médio, na tabela
+`ponta_classificacoes`. A matriz SPAECE é a do 3º ano do EM, usada como referência em
+todas as séries. Na tela da questão, o professor confirma ou troca a sugestão; o banco
+guarda a sugestão original (`sugestao`) e cada valor anterior (`historico`).
+Estrutura e fontes: `supabase/001_classificacoes.sql`.
