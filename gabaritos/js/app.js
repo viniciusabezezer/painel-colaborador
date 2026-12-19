@@ -1417,6 +1417,8 @@
     telas.itens = function () {
         var p = provaAtual();
         var lista = MaluAnalise.itens(leiturasDa(p.id), p.gabarito);
+        /* cada item diz de que prova é: área e série (a mesma avaliação tem uma prova por série) */
+        var origem = esc(p.componenteNome || p.componente || '') + ' · ' + esc(p.serie) + 'ª série';
         var cards = lista.map(function (it) {
             var dist = 'ABCDE'.split('').map(function (L) {
                 var qtd = it.distratores[L] || 0;
@@ -1424,12 +1426,13 @@
                 return '<div class="dist-linha' + (L === it.gabarito ? ' gab' : '') + '"><b>' + L + '</b><span class="b"><i style="width:' + Math.round(qtd / (leiturasDa(p.id).length || 1) * 100) + '%"></i></span><span>' + qtd + '</span></div>';
             }).join('');
             return '<article class="item-q' + (it.alerta ? ' alerta' : '') + '"><div class="linha entre"><h3>Questão ' + it.questao + '</h3><span class="chip">' + esc(it.faixa) + '</span></div>' +
+                '<p class="suave"><b>' + origem + '</b></p>' +
                 '<p class="suave">Gabarito ' + it.gabarito + ' · acerto ' + Math.round(it.proporcao * 100) + '%' +
                 (it.discriminacao == null ? '' : ' · discriminação ' + String(it.discriminacao).replace('.', ',')) + '</p>' +
                 (it.alerta ? '<p>Esta questão separa ao contrário: quem vai bem na prova erra mais ela. Vale conferir a chave.</p>' : '') +
                 '<div class="dist">' + dist + '</div></article>';
         }).join('');
-        return { html: '<div class="pilha">' + topo('Análise dos itens', esc(p.titulo), '#/resultados') +
+        return { html: '<div class="pilha">' + topo('Análise dos itens', esc(p.titulo) + ' · ' + origem, '#/resultados') +
             abasResultados('itens') + cards + '</div>' };
     };
 
