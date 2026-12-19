@@ -66,6 +66,42 @@
         return t.length > max ? t.slice(0, max - 1).replace(/\s+\S*$/, '') + '…' : t;
     }
 
+    /* ---- descritores (SPAECE) e habilidades (BNCC) ---- */
+    var MATRIZ_DA_AREA = { LIN: 'SPAECE-LP', MAT: 'SPAECE-MT' };
+    var BNCC_DA_AREA = { LIN: ['EM13LGG', 'EM13LP'], MAT: ['EM13MAT'], NAT: ['EM13CNT'], HUM: ['EM13CHS'] };
+    var SITUACAO = { sugerida: 'Sugestão automática', confirmada: 'Confirmada por professor', trocada: 'Trocada por professor' };
+
+    function codigoDe(matriz, id) {
+        if (!id) return '';
+        var m = matriz && matriz[id];
+        return m ? m.codigo : String(id).split(':').pop();
+    }
+    function chipsCodigos(d, questaoId) {
+        var c = d.classificacoes && d.classificacoes[questaoId];
+        if (!c || (!c.descritor && !c.bncc)) return '';
+        return '<span class="chips codigos">' + [c.descritor, c.bncc].filter(Boolean).map(function (id) {
+            var m = d.matriz[id];
+            return '<span class="chip neutro" title="' + esc(m ? m.texto : '') + '">' + esc(codigoDe(d.matriz, id)) + '</span>';
+        }).join('') + (c.situacao !== 'sugerida' ? '<span class="chip">conferida</span>' : '') + '</span>';
+    }
+    function opcoesDe(matriz, filtro) {
+        return Object.keys(matriz || {}).map(function (k) { return matriz[k]; }).filter(filtro)
+            .sort(function (a, b) { return a.codigo.localeCompare(b.codigo, 'pt-BR', { numeric: true }); });
+    }
+
+    function tabelaHabilidades(titulo, explica, grupos, d, provaId, turma) {
+        if (!grupos.length) return '';
+        return '<h3 class="sub">' + esc(titulo) + '</h3><p class="suave pequeno">' + esc(explica) + '</p>' +
+            '<div class="tabela-rolagem"><table class="hab"><thead><tr><th scope="col">Código</th><th scope="col">O que avalia</th><th scope="col">Questões</th><th scope="col">Acerto</th></tr></thead><tbody>' +
+            grupos.map(function (g) {
+                var m = d.matriz[g.codigo];
+                return '<tr><th scope="row">' + esc(codigoDe(d.matriz, g.codigo)) + (m && m.codigo_novo ? '<br><span class="pequeno suave">' + esc(m.codigo_novo) + '</span>' : '') + '</th>' +
+                    '<td class="texto">' + esc(m ? resumoTexto(m.texto, 120) : '') + '</td>' +
+                    '<td>' + g.numeros.map(function (n) { return '<a href="' + link('item', { id: provaId, n: n, turma: turma }) + '">' + n + '</a>'; }).join(', ') + '</td>' +
+                    '<td><span class="chip ' + classeAcerto(g.proporcao) + '">' + pct(g.proporcao) + '</span></td></tr>';
+            }).join('') + '</tbody></table></div>';
+    }
+
     function carregando(msg) {
         tela.innerHTML = '<div class="carregando" role="status"><span class="giro" aria-hidden="true"></span>' + esc(msg || 'Carregando…') + '</div>';
     }
@@ -125,7 +161,7 @@
     };
 
     telas.inicio = async function () {
-        carregando('Buscando as provas corrigidas…');
+        carregando('Buscando as provas…');
         if (!st.provas) st.provas = await D.provas();
         var lista = st.provas.slice().sort(function (a, b) {
             return String(b.ano).localeCompare(String(a.ano)) || String(b.bimestre).localeCompare(String(a.bimestre)) ||
@@ -138,13 +174,13 @@
             if (!grupos[g]) { grupos[g] = []; ordem.push(g); }
             grupos[g].push(p);
         });
-        var html = '<h1>Provas corrigidas</h1><p class="suave">Escolha a prova para ver cada questão com o que a turma marcou.</p>';
-        if (!lista.length) html += '<div class="aviso"><p>Ainda não há prova fechada com cartões lidos no Malu Gabaritos.</p></div>';
+        var html = '<h1>Provas</h1><p class="suave">Escolha a prova para ver cada questão com o que a turma marcou, e o acerto por descritor e habilidade.</p>';
+        if (!lista.length) html += '<div class="aviso"><p>Ainda não há prova fechada no Montador de Provas.</p></div>';
         ordem.forEach(function (g) {
             html += '<h2 class="grupo">' + esc(g) + '</h2><div class="grade-provas">' + grupos[g].map(function (p) {
                 var turmas = Object.keys(p.turmas || {}).sort();
                 return '<a class="cartao prova" href="' + link('prova', { id: p.id }) + '"><span class="rotulo">' + rotuloProva(p) + '</span>' +
-                    '<strong>' + esc(p.titulo) + '</strong><span class="suave">' + p.lidos + (p.lidos === 1 ? ' cartão lido' : ' cartões lidos') + '</span>' +
+                    '<strong>' + esc(p.titulo) + '</strong><span class="suave">' + (p.lidos ? p.lidos + (p.lidos === 1 ? ' cartão lido' : ' cartões lidos') : 'Nenhum cartão lido ainda') + '</span>' +
                     '<span class="chips">' + turmas.map(function (t) { return '<span class="chip">' + esc(t) + ' · ' + p.turmas[t] + '</span>'; }).join('') + '</span></a>';
             }).join('') + '</div>';
         });
@@ -171,11 +207,20 @@
             var dist = i.distrator ? '<p class="pequeno">Errada mais marcada: <b>' + i.distrator + '</b> (' + pct(i.geral[i.distrator] / (i.geral.alunos || 1)) + ')</p>' : '';
             return '<a class="cartao item" href="' + link('item', { id: q.id, n: i.numero, turma: q.turma }) + '">' +
                 '<div class="linha-topo"><h3>Questão ' + i.numero + '</h3><span class="chip ' + classeAcerto(i.proporcao) + '">' + esc(i.dificuldade) + '</span></div>' +
-                '<p class="enunciado-curto">' + esc(resumoTexto(i.enunciado, 180)) + '</p>' +
+                '<p class="enunciado-curto">' + esc(resumoTexto(i.enunciado, 180)) + '</p>' + chipsCodigos(d, i.id) +
                 '<div class="barra" role="img" aria-label="' + pct(i.proporcao) + ' de acerto"><i class="' + classeAcerto(i.proporcao) + '" style="width:' + Math.round((i.proporcao || 0) * 100) + '%"></i></div>' +
                 '<p class="pequeno"><b>' + pct(i.proporcao) + '</b> acertaram (gabarito ' + i.gabarito + ') · ' + i.geral.acertos + ' de ' + i.geral.alunos + '</p>' + dist +
                 (i.alerta ? '<p class="alerta-item">Quem foi bem na prova errou mais esta questão. Vale conferir o gabarito.</p>' : '') + '</a>';
         }).join('');
+        var cls = d.classificacoes || {};
+        var classificadas = a.itens.filter(function (i) { return cls[i.id]; });
+        var conferidas = classificadas.filter(function (i) { return cls[i.id].situacao !== 'sugerida'; }).length;
+        var habilidades = classificadas.length ? '<section><h2>Acerto por descritor e habilidade</h2>' +
+            '<p class="suave pequeno">' + conferidas + ' de ' + classificadas.length + ' questões conferidas por professor; as demais são sugestões automáticas. Abra uma questão para confirmar ou trocar.' +
+            (a.lidos ? '' : ' Sem cartões lidos, o acerto aparece como —.') + '</p>' +
+            tabelaHabilidades('Descritores do SPAECE', 'Matriz de referência do SPAECE para o 3º ano do Ensino Médio, usada como referência em todas as séries. Do menos acertado para o mais acertado.', P.porHabilidade(a.itens, cls, 'descritor'), d, q.id, q.turma) +
+            tabelaHabilidades('Habilidades da BNCC', 'Habilidades da BNCC do Ensino Médio. Do menos acertado para o mais acertado.', P.porHabilidade(a.itens, cls, 'bncc'), d, q.id, q.turma) +
+            '</section>' : '';
         var ordens = [['cartao', 'Ordem da prova'], ['erradas', 'Mais erradas primeiro'], ['acertadas', 'Mais acertadas primeiro']];
         tela.innerHTML = '<a class="voltar" href="#/inicio">‹ Provas</a>' +
             '<header class="cab-prova"><span class="rotulo">' + rotuloProva(d.prova) + '</span><h1>' + esc(d.prova.titulo) + '</h1>' +
@@ -187,6 +232,7 @@
             '<section><h2>Mapa das questões</h2><p class="suave pequeno">Cada quadrado é uma questão, com a porcentagem de acerto' + (q.turma ? ' da ' + esc(q.turma) : '') + '. Toque para abrir.</p>' +
             '<div class="mapa">' + mapa + '</div>' +
             '<p class="legenda pequeno"><span class="tile-mini nivel-4"></span>80% ou mais <span class="tile-mini nivel-3"></span>50 a 79% <span class="tile-mini nivel-2"></span>30 a 49% <span class="tile-mini nivel-1"></span>menos de 30%</p></section>' +
+            habilidades +
             '<section><div class="linha-topo"><h2>Questões</h2><label class="ordem">Ordenar <select id="ordem">' +
             ordens.map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === ordem ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') +
             '</select></label></div><div class="lista-itens">' + cards + '</div></section>' +
@@ -264,6 +310,33 @@
                     (i.separa.indice < 0.2 ? '<p class="suave">A diferença é pequena: a questão quase não separa quem sabe de quem não sabe.</p>' :
                         '<p class="suave">A diferença é boa: a questão separa quem domina o conteúdo de quem ainda não domina.</p>')) + '</section>';
         }
+        var classif = (d.classificacoes || {})[i.id];
+        var blocoClassif = '';
+        if (classif) {
+            var md = classif.descritor && d.matriz[classif.descritor];
+            var mb = classif.bncc && d.matriz[classif.bncc];
+            var area = d.prova.componente;
+            var opD = MATRIZ_DA_AREA[area] ? opcoesDe(d.matriz, function (m) { return m.matriz === MATRIZ_DA_AREA[area]; }) : [];
+            var opB = opcoesDe(d.matriz, function (m) { return m.matriz === 'BNCC' && (BNCC_DA_AREA[area] || ['EM13']).some(function (pre) { return m.codigo.indexOf(pre) === 0; }); });
+            var linhaCod = function (rot, m, id) {
+                return '<div class="cod"><dt>' + rot + '</dt><dd>' + (m ? '<b>' + esc(m.codigo) + (m.codigo_novo ? ' · ' + esc(m.codigo_novo) : '') + '</b> ' + esc(m.texto) +
+                    (m.topico ? '<br><span class="pequeno suave">' + esc(m.topico) + '</span>' : '') : (id ? esc(id) : '<span class="suave">Nenhum</span>')) + '</dd></div>';
+            };
+            var select = function (nome, rot, ops, atual) {
+                return '<label>' + rot + '<select name="' + nome + '"><option value="">Nenhum</option>' + ops.map(function (m) {
+                    return '<option value="' + esc(m.id) + '"' + (m.id === atual ? ' selected' : '') + '>' + esc(m.codigo + ' – ' + resumoTexto(m.texto, 90)) + '</option>';
+                }).join('') + '</select></label>';
+            };
+            blocoClassif = '<section class="cartao leve classif" id="classif"><div class="linha-topo"><h2>Descritor e habilidade</h2><span class="chip' + (classif.situacao === 'sugerida' ? ' neutro' : '') + '">' + esc(SITUACAO[classif.situacao] || classif.situacao) + '</span></div>' +
+                '<dl>' + (MATRIZ_DA_AREA[area] || md ? linhaCod('Descritor SPAECE', md, classif.descritor) : '') + linhaCod('Habilidade BNCC', mb, classif.bncc) + '</dl>' +
+                (classif.justificativa ? '<p class="pequeno suave">Por quê: ' + esc(classif.justificativa) + '</p>' : '') +
+                '<div class="acoes nao-imprime">' + (classif.situacao === 'sugerida' ? '<button class="btn primario" type="button" id="confirmar">Confirmar</button>' : '') +
+                '<button class="btn" type="button" id="trocar">Trocar</button></div>' +
+                '<form class="form nao-imprime" id="form-classif" hidden>' + (opD.length ? select('descritor', 'Descritor SPAECE', opD, classif.descritor) : '') +
+                select('bncc', 'Habilidade BNCC', opB, classif.bncc) +
+                '<p class="erro-form" id="erro-classif" role="alert"></p><div class="acoes"><button class="btn primario" type="submit">Salvar</button><button class="btn" type="button" id="cancelar">Cancelar</button></div></form>' +
+                '<p class="erro-form" id="erro-confirmar" role="alert"></p></section>';
+        }
         tela.innerHTML = '<a class="voltar" href="' + link('prova', { id: q.id, turma: q.turma }) + '">‹ Todas as questões</a>' +
             '<header class="cab-prova"><span class="rotulo">' + rotuloProva(d.prova) + (i.secao && i.secao !== d.prova.componenteNome ? ' · ' + esc(i.secao) : '') + '</span><h1>Questão ' + n + '</h1>' +
             '<p class="suave">' + subtituloProva(d.prova) + '</p></header>' +
@@ -274,18 +347,49 @@
             '<article class="cartao questao">' + acima + '<div class="enunciado">' + textoHtml(i.enunciado) + '</div>' + abaixo +
             (i.fonte ? '<p class="fonte">' + esc(i.fonte) + '</p>' : '') +
             (nAlt ? '<ol class="alternativas">' + alternativas + '</ol>' : '') + outras + '</article>' +
-            separa + comparacao +
+            blocoClassif + separa + comparacao +
             '<nav class="passos nao-imprime" aria-label="Outras questões">' +
             (ant != null ? '<a class="btn" href="' + link('item', { id: q.id, n: ant, turma: q.turma }) + '">‹ Questão ' + ant + '</a>' : '<span></span>') +
             '<button class="btn" type="button" id="imprimir">Imprimir</button>' +
             (prox != null ? '<a class="btn" href="' + link('item', { id: q.id, n: prox, turma: q.turma }) + '">Questão ' + prox + ' ›</a>' : '<span></span>') + '</nav>';
         document.getElementById('imprimir').onclick = function () { window.print(); };
+        if (classif) ligarClassificacao(q, d, i.id, classif);
         tela.querySelectorAll('img[data-caminho]').forEach(function (img) {
             D.imagem(img.getAttribute('data-caminho')).then(function (url) {
                 if (url) img.src = url; else img.replaceWith(Object.assign(document.createElement('p'), { className: 'pequeno suave', textContent: '(imagem indisponível)' }));
             });
         });
     };
+
+    function ligarClassificacao(q, d, questaoId, classif) {
+        async function salvar(valores, erroId, botao) {
+            botao.disabled = true;
+            document.getElementById(erroId).textContent = '';
+            try {
+                d.classificacoes[questaoId] = await D.salvarClassificacao(questaoId, valores);
+                await telas.item(q);
+                var s = document.getElementById('classif');
+                if (s) s.scrollIntoView({ block: 'center' });
+            } catch (e) {
+                document.getElementById(erroId).textContent = e.message;
+                botao.disabled = false;
+            }
+        }
+        var confirmar = document.getElementById('confirmar');
+        if (confirmar) confirmar.onclick = function () {
+            salvar({ descritor: classif.descritor, bncc: classif.bncc, situacao: 'confirmada' }, 'erro-confirmar', confirmar);
+        };
+        var form = document.getElementById('form-classif');
+        document.getElementById('trocar').onclick = function () { form.hidden = false; form.querySelector('select').focus(); };
+        document.getElementById('cancelar').onclick = function () { form.hidden = true; };
+        form.onsubmit = function (ev) {
+            ev.preventDefault();
+            var desc = form.descritor ? form.descritor.value : classif.descritor;
+            var bncc = form.bncc.value;
+            var igual = (desc || null) === (classif.descritor || null) && (bncc || null) === (classif.bncc || null);
+            salvar({ descritor: desc, bncc: bncc, situacao: igual ? 'confirmada' : 'trocada' }, 'erro-classif', form.querySelector('button[type=submit]'));
+        };
+    }
 
     /* ---------------- roteamento ---------------- */
 

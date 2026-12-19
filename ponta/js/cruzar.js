@@ -173,8 +173,35 @@
         return lista;
     }
 
+    /* Acerto por descritor ou habilidade. classificacoes: { questao_id: { descritor, bncc } };
+       campo: 'descritor' ou 'bncc'. Junta as questões objetivas de cada código e soma
+       acertos e respostas; questão sem código fica de fora. */
+    function porHabilidade(itens, classificacoes, campo) {
+        var grupos = {};
+        var ordem = [];
+        (itens || []).forEach(function (i) {
+            var c = (classificacoes || {})[i.id];
+            var codigo = c && c[campo];
+            if (!codigo || !i.objetiva) return;
+            var g = grupos[codigo];
+            if (!g) { g = grupos[codigo] = { codigo: codigo, numeros: [], acertos: 0, respostas: 0 }; ordem.push(codigo); }
+            g.numeros.push(i.numero);
+            g.acertos += i.geral.acertos;
+            g.respostas += i.geral.alunos;
+        });
+        return ordem.map(function (k) {
+            var g = grupos[k];
+            g.proporcao = g.respostas ? g.acertos / g.respostas : null;
+            return g;
+        }).sort(function (a, b) {
+            if (a.proporcao == null || b.proporcao == null) return (a.proporcao == null) - (b.proporcao == null) || a.numeros[0] - b.numeros[0];
+            return a.proporcao - b.proporcao || a.numeros[0] - b.numeros[0];
+        });
+    }
+
     var api = {
         LETRAS: LETRAS,
+        porHabilidade: porHabilidade,
         questoesNumeradas: questoesNumeradas,
         marcaDe: marcaDe,
         chaveTurma: chaveTurma,

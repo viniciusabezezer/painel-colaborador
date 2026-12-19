@@ -161,3 +161,15 @@ tbody th { text-align: left; }
   a { color: inherit; text-decoration: none; }
   .tile, .barra i, .letra, .selo, .chip { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
+
+/* ---------- descritores e habilidades ---------- */
+.codigos { margin: 2px 0; }
+h3.sub { margin: 1rem 0 .25rem; color: var(--verde-esc); }
+table.hab td.texto { text-align: left; white-space: normal; min-width: 220px; }
+table.hab th[scope="row"] { white-space: nowrap; }
+table.hab td a { font-weight: 600; }
+.classif dl { margin: .5rem 0; display: grid; gap: 10px; }
+.classif .cod dt { font-size: .78rem; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; color: var(--laranja-tx); }
+.classif .cod dd { margin: 2px 0 0; }
+.classif .acoes { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.classif select { font: inherit; min-height: 46px; border: 1px solid var(--borda); border-radius: 10px; padding: 0 8px; background: var(--branco); width: 100%; }

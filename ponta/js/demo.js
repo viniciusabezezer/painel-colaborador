@@ -13,6 +13,17 @@
         { e: 'Escreva um parágrafo sobre a mensagem do poema.', discursiva: true }
     ];
 
+    var MATRIZ = {
+        'SPAECE-LP:D02': { id: 'SPAECE-LP:D02', matriz: 'SPAECE-LP', codigo: 'D02', codigo_novo: 'HLP023', topico: 'I. Procedimentos de leitura', texto: 'Inferir informação em texto verbal.' },
+        'SPAECE-LP:D05': { id: 'SPAECE-LP:D05', matriz: 'SPAECE-LP', codigo: 'D05', codigo_novo: 'HLP028', topico: 'I. Procedimentos de leitura', texto: 'Identificar o tema ou assunto de um texto.' },
+        'SPAECE-LP:D10': { id: 'SPAECE-LP:D10', matriz: 'SPAECE-LP', codigo: 'D10', codigo_novo: 'HLP016', topico: 'II. Implicações do suporte, do gênero e/ou do enunciador na compreensão do texto', texto: 'Identificar o propósito comunicativo em diferentes gêneros.' },
+        'SPAECE-LP:D23': { id: 'SPAECE-LP:D23', matriz: 'SPAECE-LP', codigo: 'D23', codigo_novo: 'HLP044', topico: 'VI. Variação linguística', texto: 'Identificar os níveis de linguagem e/ou as marcas linguísticas que evidenciam locutor e/ou interlocutor.' },
+        'BNCC:EM13LP01': { id: 'BNCC:EM13LP01', matriz: 'BNCC', codigo: 'EM13LP01', topico: 'Linguagens e suas Tecnologias · Língua Portuguesa', texto: 'Relacionar o texto, tanto na produção como na leitura/escuta, com suas condições de produção e seu contexto sócio-histórico de circulação.' },
+        'BNCC:EM13LP10': { id: 'BNCC:EM13LP10', matriz: 'BNCC', codigo: 'EM13LP10', topico: 'Linguagens e suas Tecnologias · Língua Portuguesa', texto: 'Analisar o fenômeno da variação linguística, em seus diferentes níveis.' },
+        'BNCC:EM13LGG102': { id: 'BNCC:EM13LGG102', matriz: 'BNCC', codigo: 'EM13LGG102', topico: 'Linguagens e suas Tecnologias', texto: 'Analisar visões de mundo, conflitos de interesse, preconceitos e ideologias presentes nos discursos veiculados nas diferentes mídias.' }
+    };
+    var CLASSES = [['SPAECE-LP:D05', 'BNCC:EM13LP01'], ['SPAECE-LP:D02', 'BNCC:EM13LGG102'], ['SPAECE-LP:D23', 'BNCC:EM13LP10'], [null, null], ['SPAECE-LP:D10', 'BNCC:EM13LP01']];
+
     function sorteio(semente) {
         var x = semente;
         return function () { x = (x * 1103515245 + 12345) % 2147483648; return x / 2147483648; };
@@ -45,7 +56,14 @@
                 leituras.push({ id: provaId + t + n, turma: t, lista: n, nome: 'ALUNO ' + String(n).padStart(2, '0') + ' DO ' + t, respostas: resp });
             }
         });
+        var classificacoes = {};
+        CLASSES.forEach(function (c, i) {
+            if (!c[0] && !c[1]) return;
+            var id = provaId + '-q' + (i + 1);
+            classificacoes[id] = { questao_id: id, numero: i + 1, descritor: c[0], bncc: c[1], justificativa: 'Exemplo da demonstração.', situacao: 'sugerida', sugestao: { descritor: c[0], bncc: c[1] } };
+        });
         return {
+            matriz: MATRIZ, classificacoes: classificacoes,
             prova: { id: provaId, titulo: 'Avaliação Bimestral de Linguagens (demonstração)', componente: 'LIN', componenteNome: 'Linguagens', serie: serie, bimestre: '4', ano: 2026 },
             secoes: secoes, questoes: questoes, leituras: leituras
         };
@@ -73,6 +91,12 @@
         prova: async function (id) {
             if (!BANCO[id]) throw new Error('Prova não encontrada.');
             return BANCO[id];
+        },
+        salvarClassificacao: async function (questaoId, valores) {
+            var id = questaoId.split('-q')[0];
+            var c = BANCO[id].classificacoes[questaoId];
+            Object.assign(c, { descritor: valores.descritor || null, bncc: valores.bncc || null, situacao: valores.situacao });
+            return c;
         },
         imagem: async function () { return ''; }
     };
