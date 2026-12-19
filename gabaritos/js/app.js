@@ -904,18 +904,42 @@
        número da lista (é o que o QR diz). Vale também para leituras que vieram
        do banco, que guardam turma e lista. */
     function mesmaTurma(a, b) { return String(a || '').trim().toUpperCase() === String(b || '').trim().toUpperCase(); }
-    function leituraDaFolha(p, turma, lista, copiaId) {
+    /* A lista do Presente pode ter dois alunos com o mesmo número na turma.
+       O QR leva o nome (às vezes cortado): se os dois nomes existem e não
+       batem, é outra folha, não a mesma lida de novo. */
+    function nomeChave(nome) {
+        return String(nome || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase()
+            .replace(/^\s*\d+\s*-\s*/, '').replace(/[^A-Z ]/g, ' ').trim().split(/\s+/).filter(Boolean);
+    }
+    function mesmoNome(a, b) {
+        var x = nomeChave(a), y = nomeChave(b);
+        if (!x.length || !y.length) return true;
+        if (/^LISTA$/.test(x[0]) || /^LISTA$/.test(y[0])) return true;
+        var k = Math.min(x.length, y.length, 3);
+        for (var i = 0; i < k; i++) if (x[i] !== y[i]) return false;
+        return true;
+    }
+    function leituraDaFolha(p, turma, lista, copiaId, nome) {
         return st.leituras.filter(function (l) {
             if (l.provaId !== p.id) return false;
             if (copiaId && l.copiaId && l.copiaId === copiaId) return true;
-            return lista != null && l.lista != null && Number(l.lista) === Number(lista) && mesmaTurma(l.turma, turma);
+            return lista != null && l.lista != null && Number(l.lista) === Number(lista) && mesmaTurma(l.turma, turma) &&
+                mesmoNome(l.nome, nome);
+        })[0] || null;
+    }
+    /* outra leitura com a mesma turma e número, mas de outro aluno */
+    function numeroOcupado(p, turma, lista, nome, ignorar) {
+        return st.leituras.filter(function (l) {
+            return l !== ignorar && l.provaId === p.id && lista != null && Number(l.lista) === Number(lista) &&
+                mesmaTurma(l.turma, turma) && !mesmoNome(l.nome, nome);
         })[0] || null;
     }
     function leituraDoQr(p, qrTexto) {
         var qr = window.MaluQrProva ? MaluQrProva.ler(qrTexto) : null;
         if (!qr) return null;
         var aluno = MaluIdentificar.alunoDoQr(p.alunos, qr);
-        return leituraDaFolha(p, aluno ? aluno.turma : qr.turma, parseInt(qr.numero, 10), aluno ? aluno.copiaId : null);
+        return leituraDaFolha(p, aluno ? aluno.turma : qr.turma, parseInt(qr.numero, 10), aluno ? aluno.copiaId : null,
+            aluno ? aluno.nome : qr.nome);
     }
     function horaCurta(iso) {
         try { return new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; }
@@ -970,8 +994,14 @@
             imagemLocal: jpeg || null,
             confianca: lido.erroPx == null ? 0.5 : Math.max(0, 1 - lido.erroPx / 8)
         };
-        var anterior = leituraDaFolha(p, item.turma, item.lista, item.copiaId);
+        var anterior = leituraDaFolha(p, item.turma, item.lista, item.copiaId, item.nome);
         if (anterior && !substituir) return { jaLida: anterior };
+        var outro = anterior ? null : numeroOcupado(p, item.turma, item.lista, item.nome);
+        if (outro) {
+            item.alertas.push({ tipo: 'numero', campo: 'lista', detalhe: 'O nº ' + item.lista + ' do ' + item.turma + ' também é de ' + outro.nome +
+                ', já lido nesta prova. A lista tem o número repetido: escreva abaixo o número certo deste aluno.' });
+            item.revisar = true;
+        }
         if (anterior) {
             /* mesmo id: no banco a leitura nova grava por cima da antiga */
             item.id = anterior.id;
@@ -1182,7 +1212,13 @@
         } else if (campo && campo.tipo === 'codigo') {
             botoes = '<p class="suave">Código lido: <span class="codigo-leitura">' + esc(l.codigoLido || '') + '</span></p><p class="suave">Confirme o código de 6 caracteres (letras A C E F P R T V e algarismos 3 a 9).</p><input class="campo" id="cod-rev" value="' + esc((l.codigoLido || '').replace(/[_?]/g, '')) + '" maxlength="6">';
         }
+        var alertaNumero = !campo && (l.alertas || []).some(function (a) { return a.tipo === 'numero'; });
+        if (alertaNumero) campo = { tipo: 'numero' };
         var soIdentidade = !campo && (l.alertas || []).some(function (a) { return a.tipo === 'aluno' || a.tipo === 'chave'; });
+        if (campo && campo.tipo === 'numero') {
+            botoes = '<p class="suave">Número certo de ' + esc(l.nome || '') + ' no ' + esc(l.turma) + ', como está na lista corrigida do Malu Presente:</p>' +
+                '<input class="campo" id="num-rev" inputmode="numeric" maxlength="2" value="">';
+        }
         if (soIdentidade) {
             botoes = '<p class="suave">Confira o nome e a turma da folha. Se for este aluno, toque em Confirmar: a leitura sai da revisão e a nota pode ir ao Malu Presente.</p>';
         }
@@ -1201,6 +1237,15 @@
                     };
                 });
                 el.querySelector('#resolver').onclick = function () {
+                    if (campo && campo.tipo === 'numero') {
+                        var novo = parseInt(el.querySelector('#num-rev').value, 10);
+                        if (!(novo >= 1 && novo <= 99)) { U.toast('Escreva o número da lista (1 a 99).'); return; }
+                        var dono = st.leituras.filter(function (x) {
+                            return x !== l && x.provaId === p.id && Number(x.lista) === novo && mesmaTurma(x.turma, l.turma);
+                        })[0];
+                        if (dono) { U.toast('O nº ' + novo + ' já é de ' + (dono.nome || 'outro aluno') + ' nesta prova.'); return; }
+                        l.lista = novo;
+                    }
                     if (campo && campo.tipo === 'questao') {
                         l.respostas[campo.q] = { valor: escolha, status: escolha ? 'marcada' : 'branca' };
                     }
@@ -1212,6 +1257,7 @@
                     l.alertas = (l.alertas || []).filter(function (a) {
                         if (campo && campo.tipo === 'questao') return a.campo !== 'q' + campo.q;
                         if (campo && campo.tipo === 'codigo') return a.tipo !== 'codigo';
+                        if (campo && campo.tipo === 'numero') return a.tipo !== 'numero';
                         /* sem questão nem código em dúvida: o professor confirmou
                            quem é o aluno (QR fora da lista, ou sem a chave) */
                         return a.tipo !== 'codigo' && a.tipo !== 'aluno' && a.tipo !== 'chave';
