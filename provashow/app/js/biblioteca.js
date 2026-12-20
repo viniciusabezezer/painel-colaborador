@@ -21,7 +21,7 @@
             <a class="linha-principal" href="#conjunto/${c.id}">
                 <span class="icone-item conjunto-icone" aria-hidden="true">${c.questoes.length}</span>
                 <span class="linha-texto"><strong>${esc(c.titulo || 'Sem título')}</strong>
-                <small>${PS.plural(c.questoes.length, 'pergunta')} · ${PS.dataCurta(c.alterado || new Date())}${pasta ? ' · 📁 ' + esc(pasta) : ''}${c.embaralhar ? ' · 🔀' : ''}</small></span>
+                <small>${PS.plural(c.questoes.length, 'pergunta')} · ${PS.dataCurta(c.alterado || new Date())}${pasta ? ' · ' + esc(pasta) : ''}${c.embaralhar ? ' · embaralha' : ''}</small></span>
             </a>
             <span class="linha-selos">${filasDe(c).map((t) => `<span class="selo" style="--cor:${t.cor}">${esc(t.nome)}</span>`).join('')}</span>
             <button class="btn btn-p btn-icone" data-acao="menu-conjunto" data-id="${c.id}" aria-label="Opções de ${esc(c.titulo)}">⋯</button>
@@ -40,7 +40,7 @@
             <div class="cabeca">
                 <div>
                     <nav class="trilha" aria-label="Pastas"><a href="#biblioteca">Biblioteca</a>${trilha.map((p) => ` / <a href="#biblioteca/${p.id}">${esc(p.nome)}</a>`).join('')}</nav>
-                    <h1>${pasta ? '📁 ' + esc(pasta.nome) : 'Biblioteca'}</h1>
+                    <h1>${pasta ? esc(pasta.nome) : 'Biblioteca'}</h1>
                 </div>
                 <div class="botoes">
                     <button class="btn" data-acao="nova-pasta">+ Pasta</button>
@@ -50,16 +50,16 @@
             <div class="barra-biblioteca">
                 <form class="busca" data-acao-form="buscar"><input type="search" id="campo-busca" placeholder="Buscar perguntas e conjuntos…" aria-label="Buscar"></form>
                 <div class="botoes">
-                    <a class="btn btn-p" href="#pacotes">📦 Pacotes</a>
-                    <a class="btn btn-p" href="#explorar">🌐 Explorar</a>
-                    <a class="btn btn-p" href="#lixeira">🗑 Lixeira</a>
+                    <a class="btn btn-p" href="#pacotes">${PS.icone('pacote')} Pacotes</a>
+                    <a class="btn btn-p" href="#explorar">${PS.icone('bussola')} Explorar</a>
+                    <a class="btn btn-p" href="#lixeira">${PS.icone('lixeira')} Lixeira</a>
                     <select id="ordem-biblioteca" aria-label="Ordenar"><option value="recentes" ${ordem.modo === 'recentes' ? 'selected' : ''}>Mais recentes</option><option value="nome" ${ordem.modo === 'nome' ? 'selected' : ''}>Por nome</option></select>
                 </div>
             </div>
             <div class="lista-itens">
                 ${pasta ? `<a class="linha-item linha-voltar" href="#biblioteca${pasta.paiId ? '/' + pasta.paiId : ''}"><span class="icone-item">↩</span><span>Voltar</span></a>` : ''}
                 ${pastas.map((p) => `<div class="linha-item">
-                    <a class="linha-principal" href="#biblioteca/${p.id}"><span class="icone-item pasta-icone" aria-hidden="true">📁</span>
+                    <a class="linha-principal" href="#biblioteca/${p.id}"><span class="icone-item pasta-icone" aria-hidden="true">${PS.icone('pasta')}</span>
                     <span class="linha-texto"><strong>${esc(p.nome)}</strong><small>${PS.plural(contarDentro(p.id), 'conjunto')}</small></span></a>
                     <button class="btn btn-p btn-icone" data-acao="menu-pasta" data-id="${p.id}" aria-label="Opções da pasta ${esc(p.nome)}">⋯</button>
                 </div>`).join('')}
@@ -187,20 +187,20 @@
         'menu-pasta': (e, b) => {
             const p = PS.pasta(b.dataset.id);
             menu(b, [
-                { texto: '✏️ Renomear', f: () => PS.perguntar('Renomear pasta', p.nome, (nome) => { p.nome = nome; PS.tocar(p); PS.desenhar(); }) },
-                { texto: '📁 Mover para…', f: () => moverPara('Mover a pasta “' + p.nome + '”', p.paiId, p.id, (destino) => { p.paiId = destino; PS.tocar(p); PS.desenhar(); }) },
-                { texto: '🗑 Excluir', perigo: true, f: () => { removerPasta(p); PS.desenhar(); PS.avisar(`Pasta “${p.nome}” foi para a lixeira.`, () => { restaurarPasta(p); PS.desenhar(); }); } }
+                { texto: 'Renomear', f: () => PS.perguntar('Renomear pasta', p.nome, (nome) => { p.nome = nome; PS.tocar(p); PS.desenhar(); }) },
+                { texto: 'Mover para…', f: () => moverPara('Mover a pasta “' + p.nome + '”', p.paiId, p.id, (destino) => { p.paiId = destino; PS.tocar(p); PS.desenhar(); }) },
+                { texto: 'Excluir', perigo: true, f: () => { removerPasta(p); PS.desenhar(); PS.avisar(`Pasta “${p.nome}” foi para a lixeira.`, () => { restaurarPasta(p); PS.desenhar(); }); } }
             ]);
         },
         'menu-conjunto': (e, b) => {
             const c = PS.conjunto(b.dataset.id);
             menu(b, [
-                { texto: '✏️ Editar', f: () => PS.ir('conjunto/' + c.id) },
+                { texto: 'Editar', f: () => PS.ir('conjunto/' + c.id) },
                 { texto: '▶ Apresentar…', f: () => PS.escolherTurmaParaApresentar(c) },
-                { texto: '➜ Pôr na fila…', f: () => PS.porNaFila(c) },
-                { texto: '📁 Mover para…', f: () => moverPara('Mover “' + c.titulo + '”', c.pastaId, null, (destino) => { c.pastaId = destino; PS.tocar(c); PS.desenhar(); }) },
+                { texto: 'Pôr na fila…', f: () => PS.porNaFila(c) },
+                { texto: 'Mover para…', f: () => moverPara('Mover “' + c.titulo + '”', c.pastaId, null, (destino) => { c.pastaId = destino; PS.tocar(c); PS.desenhar(); }) },
                 { texto: '⧉ Duplicar', f: () => { PS.duplicarConjunto(c); PS.desenhar(); PS.avisar('Cópia criada.'); } },
-                { texto: '🗑 Excluir', perigo: true, f: () => { PS.excluirConjunto(c); PS.desenhar(); } }
+                { texto: 'Excluir', perigo: true, f: () => { PS.excluirConjunto(c); PS.desenhar(); } }
             ]);
         }
     });
@@ -210,14 +210,14 @@
 
     PS.telas.lixeira = function () {
         const itens = [
-            ...PS.d.pastas.filter((p) => p.removido && !(p.paiId && PS.pasta(p.paiId) && PS.pasta(p.paiId).removido === p.removido)).map((x) => ({ tipo: 'pasta', x, nome: '📁 ' + x.nome })),
+            ...PS.d.pastas.filter((p) => p.removido && !(p.paiId && PS.pasta(p.paiId) && PS.pasta(p.paiId).removido === p.removido)).map((x) => ({ tipo: 'pasta', x, nome: 'Pasta · ' + x.nome })),
             ...PS.d.conjuntos.filter((c) => c.removido && !(c.pastaId && PS.pasta(c.pastaId) && PS.pasta(c.pastaId).removido === c.removido)).map((x) => ({ tipo: 'conjunto', x, nome: x.titulo })),
-            ...PS.d.pacotes.filter((p) => p.removido).map((x) => ({ tipo: 'pacote', x, nome: '📦 ' + x.nome })),
-            ...PS.d.turmas.filter((t) => t.removido).map((x) => ({ tipo: 'turma', x, nome: '👥 ' + x.nome }))
+            ...PS.d.pacotes.filter((p) => p.removido).map((x) => ({ tipo: 'pacote', x, nome: 'Pacote · ' + x.nome })),
+            ...PS.d.turmas.filter((t) => t.removido).map((x) => ({ tipo: 'turma', x, nome: 'Turma · ' + x.nome }))
         ].sort((a, b) => b.x.removido.localeCompare(a.x.removido));
         PS.$('#conteudo').innerHTML = `
             <a class="voltar" href="#biblioteca">&larr; Biblioteca</a>
-            <div class="cabeca"><div><h1>🗑 Lixeira</h1><p class="sub">O que foi excluído fica aqui por ${Dados.DIAS_LIXEIRA} dias e depois some de vez.</p></div>
+            <div class="cabeca"><div><h1>Lixeira</h1><p class="sub">O que foi excluído fica aqui por ${Dados.DIAS_LIXEIRA} dias e depois some de vez.</p></div>
             ${itens.length ? '<button class="btn btn-perigo" data-acao="esvaziar-lixeira">Esvaziar lixeira</button>' : ''}</div>
             <div class="lista-itens">${itens.map((i) => `<div class="linha-item">
                 <span class="linha-texto"><strong>${esc(i.nome)}</strong><small>excluído em ${PS.dataCurta(i.x.removido)}</small></span>
@@ -258,10 +258,10 @@
         const pacotes = Dados.ativos(PS.d.pacotes);
         PS.$('#conteudo').innerHTML = `
             <a class="voltar" href="#biblioteca">&larr; Biblioteca</a>
-            <div class="cabeca"><div><h1>📦 Pacotes</h1><p class="sub">Um pacote junta conjuntos sobre um tema — por exemplo, “Revisão do 2º bimestre”. Exporte o pacote num arquivo para levar a outro computador ou entregar a colegas; quem recebe importa e tem uma cópia para editar.</p></div>
+            <div class="cabeca"><div><h1>Pacotes</h1><p class="sub">Um pacote junta conjuntos sobre um tema — por exemplo, “Revisão do 2º bimestre”. Exporte o pacote num arquivo para levar a outro computador ou entregar a colegas; quem recebe importa e tem uma cópia para editar.</p></div>
             <div class="botoes"><button class="btn" data-acao="importar-pacote">⬆ Importar pacote</button><button class="btn btn-principal" data-acao="novo-pacote">+ Novo pacote</button></div></div>
             <div class="grade-cartoes">${pacotes.map((p) => `<a class="cartao-painel item-pacote" href="#pacote/${p.id}">
-                ${p.imagem ? `<img src="${esc(p.imagem)}" alt="">` : '<div class="capa-pacote" aria-hidden="true">📦</div>'}
+                ${p.imagem ? `<img src="${esc(p.imagem)}" alt="">` : `<div class="capa-pacote" aria-hidden="true">${PS.icone('pacote')}</div>`}
                 <h3>${esc(p.nome)}</h3><p>${esc(p.descricao || '')}</p><small>${PS.plural(p.conjuntos.filter((id) => PS.conjunto(id) && !PS.conjunto(id).removido).length, 'conjunto')}</small></a>`).join('') || '<p class="vazio">Nenhum pacote ainda.</p>'}</div>`;
     };
 
@@ -272,7 +272,7 @@
         PS.$('#conteudo').innerHTML = `
             <a class="voltar" href="#pacotes">&larr; Pacotes</a>
             <div class="cabeca cabeca-pacote">
-                <label class="capa-editavel" title="Trocar imagem">${p.imagem ? `<img src="${esc(p.imagem)}" alt="">` : '<span>📦<small>pôr imagem</small></span>'}<input type="file" accept="image/*" id="imagem-pacote" hidden></label>
+                <label class="capa-editavel" title="Trocar imagem">${p.imagem ? `<img src="${esc(p.imagem)}" alt="">` : `<span>${PS.icone('pacote')}<small>pôr imagem</small></span>`}<input type="file" accept="image/*" id="imagem-pacote" hidden></label>
                 <div class="cabeca-texto">
                     <input class="titulo-editavel" type="text" value="${esc(p.nome)}" id="nome-pacote" aria-label="Nome do pacote" maxlength="100">
                     <textarea id="descricao-pacote" rows="2" placeholder="Descrição (para quem receber o pacote)" maxlength="400">${esc(p.descricao || '')}</textarea>
@@ -346,7 +346,7 @@
         const lista = Explorar.PACOTES.map((p, i) => ({ p, i })).filter(({ p }) => !filtro.area || p.area === filtro.area);
         PS.$('#conteudo').innerHTML = `
             <a class="voltar" href="#biblioteca">&larr; Biblioteca</a>
-            <div class="cabeca"><div><h1>🌐 Explorar</h1><p class="sub">Pacotes prontos para começar. Ao adicionar, você ganha uma cópia na sua biblioteca para editar como quiser.</p></div></div>
+            <div class="cabeca"><div><h1>Explorar</h1><p class="sub">Pacotes prontos para começar. Ao adicionar, você ganha uma cópia na sua biblioteca para editar como quiser.</p></div></div>
             <div class="filtro-areas"><button class="btn btn-p ${!filtro.area ? 'btn-principal' : ''}" data-acao="explorar-area" data-area="">Todos</button>${areas.map((a) => `<button class="btn btn-p ${filtro.area === a ? 'btn-principal' : ''}" data-acao="explorar-area" data-area="${esc(a)}">${esc(a)}</button>`).join('')}</div>
             <div class="grade-cartoes">${lista.map(({ p, i }) => {
                 const n = p.conjuntos.reduce((s, c) => s + c.questoes.length, 0);

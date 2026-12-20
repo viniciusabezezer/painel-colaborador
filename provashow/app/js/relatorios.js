@@ -17,6 +17,32 @@
 
     const classePct = (p) => (p == null ? '' : p >= 70 ? 'bom' : p >= 50 ? 'medio' : 'baixo');
 
+    /* O descritor de cada pergunta: o da cópia guardada na aula ou, para
+       registros de antes dos descritores, o que a questão tem hoje. */
+    function descritorDe(s) {
+        if (s.questao && s.questao.descritor) return s.questao.descritor;
+        const c = PS.conjunto(s.conjuntoId);
+        const q = c && c.questoes.find((x) => x.id === s.questaoId);
+        return (q && q.descritor) || null;
+    }
+
+    /* Acerto por descritor, do mais fraco para o mais forte. */
+    function blocoDescritores(sessoes) {
+        const grupos = Dados.relatorioPorDescritor(sessoes, descritorDe);
+        if (!grupos.length) return '';
+        return `<section class="cartao-painel por-descritor">
+            <div class="secao-topo"><h2>${PS.icone('alvo')} Acerto por descritor</h2><small>${PS.plural(grupos.length, 'descritor', 'descritores')} · do mais fraco ao mais forte</small></div>
+            ${grupos.map((g) => {
+                const d = Descritores.buscar(g.descritor);
+                return `<div class="linha-descritor">
+                    <div class="linha-descritor-topo"><span><strong>${esc(Descritores.rotulo(g.descritor))}</strong> ${d ? esc(d.texto) : ''}</span><strong class="pct ${classePct(g.percentual)}">${g.percentual == null ? '—' : g.percentual + '%'}</strong></div>
+                    <div class="barra-descritor ${classePct(g.percentual)}"><i style="width:${g.percentual || 0}%"></i></div>
+                    <small>${PS.plural(g.perguntas, 'pergunta')} · ${g.acertos} de ${g.respostas} respostas certas</small>
+                </div>`;
+            }).join('')}
+        </section>`;
+    }
+
     PS.telas.relatorios = function (turmaId) {
         const turmas = Dados.ativos(PS.d.turmas);
         if (turmaId) f.turma = turmaId;
@@ -31,10 +57,10 @@
             <div class="cabeca">
                 <div><h1>Relatórios</h1><p class="sub">Cada pergunta apresentada fica registrada com a resposta de cada aluno.</p></div>
                 <div class="botoes">
-                    <a class="btn" href="#aulas/${t.id}">📊 Aulas dadas</a>
-                    <button class="btn" data-acao="imprimir-placar" ${sessoes.length ? '' : 'disabled'}>🖨 Imprimir</button>
+                    <a class="btn" href="#aulas/${t.id}">${PS.icone('grafico')} Aulas dadas</a>
+                    <button class="btn" data-acao="imprimir-placar" ${sessoes.length ? '' : 'disabled'}>${PS.icone('impressora')} Imprimir</button>
                     <button class="btn" data-acao="baixar-planilha" ${sessoes.length ? '' : 'disabled'}>⬇ CSV</button>
-                    <button class="btn" data-acao="relatorios-alunos" ${sessoes.length ? '' : 'disabled'}>📄 Relatórios dos alunos</button>
+                    <button class="btn" data-acao="relatorios-alunos" ${sessoes.length ? '' : 'disabled'}>${PS.icone('pessoa')} Relatórios dos alunos</button>
                 </div>
             </div>
             <div class="filtros cartao-painel">
@@ -50,6 +76,7 @@
                 <div class="cartao-painel numero-grande"><strong>${new Set(sessoes.map((s) => s.aulaId)).size}</strong><span>aulas</span></div>
                 <div class="cartao-painel numero-grande"><strong>${r.alunos.filter((a) => a.percentual != null && a.percentual < 50).length}</strong><span>alunos abaixo de 50%</span></div>
             </div>
+            ${blocoDescritores(sessoes)}
             <div class="cartao-painel rolagem area-impressao">
                 <h2 class="so-impressao">${esc(t.nome)} — placar ${f.de || f.ate ? `(${f.de ? PS.dataCurta(f.de + 'T12:00') : '…'} a ${f.ate ? PS.dataCurta(f.ate + 'T12:00') : '…'})` : ''}</h2>
                 <table class="placar">
@@ -89,7 +116,7 @@
                 const r = s.respostas[a.cartao];
                 const c = !r ? 'sem' : !Dados.avaliada(s.questao) ? 'enquete' : Dados.acertou(s.questao, r) ? 'certo' : 'errado';
                 const o = (s.origem || {})[a.cartao];
-                return `<span class="${c}">${esc(a.nome)}: <b>${r || '—'}</b>${o === 'aparelho' ? ' 📱' : o === 'manual' ? ' ✋' : ''}</span>`;
+                return `<span class="${c}">${esc(a.nome)}: <b>${r || '—'}</b>${o === 'aparelho' ? ' (aparelho)' : o === 'manual' ? ' (à mão)' : ''}</span>`;
             }).join('')}</div>
             <label class="interruptor"><input type="checkbox" id="ignorar" ${s.ignorada ? 'checked' : ''}> Fora da nota (a pergunta continua no relatório, mas não conta no %)</label>
             ${Dados.avaliada(s.questao) ? `<label for="trocar-certa">Corrigir o gabarito desta aula</label><select id="trocar-certa">${s.questao.opcoes.map((o, k) => `<option value="${L[k]}" ${Dados.corretasDe(s.questao).join() === L[k] ? 'selected' : ''}>${L[k]}</option>`).join('')}<option value="" ${Dados.corretasDe(s.questao).length > 1 ? 'selected' : ''}>(manter como está)</option></select>` : ''}`,
@@ -121,7 +148,7 @@
                 const ss = PS.d.sessoes.filter((s) => s.aulaId === a.id);
                 const tm = PS.turma(a.turmaId);
                 const r = tm ? Dados.relatorioTurma(tm, ss) : null;
-                return `<a class="linha-item linha-principal" href="#relatorio-aula/${a.id}"><span class="icone-item">📊</span>
+                return `<a class="linha-item linha-principal" href="#relatorio-aula/${a.id}"><span class="icone-item">${PS.icone('grafico')}</span>
                     <span class="linha-texto"><strong>${esc(a.titulo)}</strong><small>${PS.dataCurta(a.inicio)} às ${PS.horaCurta(a.inicio)} · ${tm ? esc(tm.nome) : ''} · ${PS.plural(ss.length, 'pergunta')}${r && r.media != null ? ' · média ' + r.media + '%' : ''}</small></span></a>`;
             }).join('') || '<p class="vazio">Nenhuma aula dada ainda.</p>'}</div>`;
     };
@@ -135,13 +162,14 @@
         PS.$('#conteudo').innerHTML = `
             <a class="voltar" href="#aulas/${t.id}">&larr; Aulas dadas</a>
             <div class="cabeca"><div><span class="selo" style="--cor:${t.cor}">${esc(t.nome)}</span><h1>${esc(a.titulo)}</h1><p class="sub">${PS.dataCurta(a.inicio)}, das ${PS.horaCurta(a.inicio)}${a.fim ? ' às ' + PS.horaCurta(a.fim) : ''} · média ${r.media == null ? '—' : r.media + '%'}</p></div>
-            <div class="botoes"><button class="btn" onclick="print()">🖨 Imprimir</button><button class="btn" data-acao="reapresentar" data-turma="${t.id}" data-conjunto="${a.conjuntoId}" ${PS.conjunto(a.conjuntoId) && !PS.conjunto(a.conjuntoId).removido ? '' : 'disabled'}>▶ Apresentar de novo</button></div></div>
+            <div class="botoes"><button class="btn" onclick="print()">${PS.icone('impressora')} Imprimir</button><button class="btn" data-acao="reapresentar" data-turma="${t.id}" data-conjunto="${a.conjuntoId}" ${PS.conjunto(a.conjuntoId) && !PS.conjunto(a.conjuntoId).removido ? '' : 'disabled'}>${PS.icone('aula')} Apresentar de novo</button></div></div>
+            ${blocoDescritores(ss)}
             <div class="lista-sessoes area-impressao">${ss.map((s, i) => {
                 const rs = r.sessoes[i];
                 const cont = Dados.contagem(s);
                 const total = Math.max(1, rs.responderam);
                 return `<article class="cartao-painel sessao">
-                    <div class="secao-topo"><span class="selo">Q${i + 1}</span><small>${rs.responderam} responderam${rs.percentual == null ? ' · enquete' : ` · ${rs.percentual}% de acerto`}${s.ignorada ? ' · fora da nota' : ''}</small>
+                    <div class="secao-topo"><span class="selo">Q${i + 1}</span>${descritorDe(s) ? `<span class="selo selo-descritor">${esc(Descritores.rotulo(descritorDe(s)))}</span>` : ''}<small>${rs.responderam} responderam${rs.percentual == null ? ' · enquete' : ` · ${rs.percentual}% de acerto`}${s.ignorada ? ' · fora da nota' : ''}</small>
                     <button class="btn btn-p" data-acao="ver-sessao" data-sessao="${s.id}">Detalhes</button></div>
                     <h3>${PS.html(s.questao.enunciado)}</h3>
                     ${s.questao.opcoes.map((o, k) => `<div class="mini-barra ${Dados.corretasDe(s.questao).includes(L[k]) ? 'certa' : ''}"><span class="letra letra-${L[k]}">${L[k]}</span><span class="texto">${PS.html(o)}</span><span class="barra"><i class="letra-${L[k]}" style="width:${Math.round(cont[L[k]] / total * 100)}%"></i></span><span>${cont[L[k]]}</span></div>`).join('')}
@@ -170,7 +198,7 @@
         f.turma = t.id;
         PS.$('#conteudo').innerHTML = `
             <a class="voltar" href="#relatorios/${t.id}">&larr; Placar da turma</a>
-            <div class="cabeca nao-imprimir"><h1>Relatório do aluno</h1><button class="btn btn-principal" onclick="print()">🖨 Imprimir / salvar PDF</button></div>
+            <div class="cabeca nao-imprimir"><h1>Relatório do aluno</h1><button class="btn btn-principal" onclick="print()">${PS.icone('impressora')} Imprimir / salvar PDF</button></div>
             <p class="sub nao-imprimir">Período do placar: ${f.de || f.ate ? `${f.de || 'início'} a ${f.ate || 'hoje'}` : 'tudo'} (mude no placar).</p>
             <div class="area-impressao">${htmlRelatorioAluno(t, a)}</div>`;
     };

@@ -3,7 +3,8 @@
 
    Um único objeto, guardado pelo Armazem (IndexedDB) no aparelho do professor:
      pastas:    [{ id, nome, paiId, alterado, removido }]
-     conjuntos: [{ id, titulo, pastaId, embaralhar, questoes: [Questao], alterado, removido }]
+     conjuntos: [{ id, titulo, pastaId, embaralhar, questoes: [Questao], versoes?, alterado, removido }]
+                versoes: { quantas, ordens: { A: [questaoId], B: [...] }, ativo } (prova com versões)
      pacotes:   [{ id, nome, descricao, imagem, conjuntos: [id], alterado, removido }]
      turmas:    [{ id, nome, cor, arquivada, alunos: [Aluno], fila: [conjuntoId], alterado, removido }]
      aulas:     [{ id, turmaId, conjuntoId, titulo, inicio, fim, alterado }]
@@ -11,7 +12,8 @@
                    origem: { cartao: 'cartao'|'aparelho'|'manual' }, ignorada, data, alterado }]
      config:    { telao: { lista, esconderRespostas }, cronometro: { modo, segundos }, leitura: { som } }
    Questao: { id, tipo: 'avaliada'|'enquete', enunciado, midia: null | { tipo, src, inicio, fim, ajuste },
-              layout: 'centro'|'esquerda'|'direita', opcoes: [{ texto, imagem }], corretas: ['B', ...] }
+              layout: 'centro'|'esquerda'|'direita', opcoes: [{ texto, imagem }], corretas: ['B', ...],
+              descritor?: 'SPAECE-LP:D04' (js/descritores.js) }
    Aluno:   { id, nome, cartao, arquivado, chave }
 
    "removido" é a lixeira: o item some das listas, mas volta em até 30 dias.
@@ -506,6 +508,126 @@
         return r.length ? r : [''];
     }
 
+    /* ----- prova com versões ----- */
+
+    /* conjunto.versoes = { quantas, ordens: { A: [questaoId…], B: […] }, ativo, semente, geradoEm }.
+       A versão A segue a ordem do conjunto; as outras embaralham as questões
+       de modo que, na mesma posição, as versões tenham questões diferentes e,
+       sempre que der, resposta certa diferente (quem olha o colado não acha
+       a mesma letra). */
+    const NOMES_VERSAO = LETRAS;
+
+    function letraCerta(q) { const c = corretasDe(q); return c.length ? c.slice().sort().join('') : ''; }
+
+    function pontuarOrdens(ordens, certa) {
+        const vs = Object.values(ordens);
+        let p = 0;
+        for (let pos = 0; pos < vs[0].length; pos++) {
+            for (let i = 0; i < vs.length; i++) {
+                for (let j = i + 1; j < vs.length; j++) {
+                    if (vs[i][pos] === vs[j][pos]) p += 100;
+                    else if (certa[vs[i][pos]] && certa[vs[i][pos]] === certa[vs[j][pos]]) p += 3;
+                }
+            }
+        }
+        return p;
+    }
+
+    function gerarVersoes(conjunto, quantas, semente) {
+        const ids = conjunto.questoes.map((x) => x.id);
+        const k = Math.max(2, Math.min(NOMES_VERSAO.length, Number(quantas) || 4));
+        const s = semente || novoId();
+        const r = sorteio(s);
+        const certa = {};
+        conjunto.questoes.forEach((x) => { certa[x.id] = letraCerta(x); });
+        const ordens = { A: ids.slice() };
+        const misturar = (lista) => {
+            const a = lista.slice();
+            for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+            return a;
+        };
+        for (let v = 1; v < k; v++) {
+            const nome = NOMES_VERSAO[v];
+            let melhor = null, melhorPontos = Infinity;
+            for (let t = 0; t < 200; t++) {
+                const tentativa = Object.assign({}, ordens, { [nome]: misturar(ids) });
+                const pts = pontuarOrdens(tentativa, certa);
+                if (pts < melhorPontos) { melhor = tentativa[nome]; melhorPontos = pts; }
+            }
+            ordens[nome] = melhor;
+        }
+        /* acerto fino: troca duas posições de uma versão (não a A) quando melhora */
+        let pontos = pontuarOrdens(ordens, certa);
+        const n = ids.length;
+        for (let it = 0; it < 4000 && pontos > 0 && n > 1; it++) {
+            const nome = NOMES_VERSAO[1 + Math.floor(r() * (k - 1))];
+            const o = ordens[nome];
+            const i = Math.floor(r() * n), j = Math.floor(r() * n);
+            if (i === j) continue;
+            [o[i], o[j]] = [o[j], o[i]];
+            const novo = pontuarOrdens(ordens, certa);
+            if (novo <= pontos) pontos = novo; else [o[i], o[j]] = [o[j], o[i]];
+        }
+        return { quantas: k, ordens, ativo: true, semente: s, geradoEm: agora() };
+    }
+
+    /* As versões só valem se cobrem exatamente as questões de hoje do conjunto. */
+    function versoesValidas(conjunto) {
+        const v = conjunto && conjunto.versoes;
+        if (!v || !v.ordens || !v.ordens.A) return false;
+        const ids = conjunto.questoes.map((x) => x.id).sort().join('|');
+        const nomes = NOMES_VERSAO.slice(0, v.quantas || Object.keys(v.ordens).length);
+        return nomes.every((nome) => Array.isArray(v.ordens[nome]) && v.ordens[nome].slice().sort().join('|') === ids);
+    }
+
+    const usaVersoes = (conjunto) => !!(conjunto && conjunto.versoes && conjunto.versoes.ativo !== false && versoesValidas(conjunto));
+
+    /* Gabarito de cada versão: [{ posicao, questaoId, numero (no conjunto), corretas, descritor }] */
+    function gabaritoDaVersao(conjunto, nome) {
+        const ordem = (conjunto.versoes && conjunto.versoes.ordens[nome]) || [];
+        return ordem.map((id, i) => {
+            const numero = conjunto.questoes.findIndex((x) => x.id === id);
+            const q = conjunto.questoes[numero];
+            return { posicao: i + 1, questaoId: id, numero: numero + 1, corretas: q ? corretasDe(q) : [], descritor: (q && q.descritor) || null };
+        });
+    }
+
+    /* Quantas posições repetem questão ou letra certa entre versões. */
+    function conferirVersoes(conjunto) {
+        const v = conjunto.versoes;
+        const certa = {};
+        conjunto.questoes.forEach((x) => { certa[x.id] = letraCerta(x); });
+        const nomes = Object.keys(v.ordens);
+        let mesmaQuestao = 0, mesmaLetra = 0;
+        for (let pos = 0; pos < v.ordens.A.length; pos++) {
+            const qs = nomes.map((n) => v.ordens[n][pos]);
+            if (new Set(qs).size < qs.length) mesmaQuestao++;
+            const ls = qs.map((id) => certa[id]).filter(Boolean);
+            if (new Set(ls).size < ls.length) mesmaLetra++;
+        }
+        return { mesmaQuestao, mesmaLetra, posicoes: v.ordens.A.length };
+    }
+
+    /* ----- descritores ----- */
+
+    /* Acerto da turma por descritor. descritorDe(sessao) diz o descritor de
+       cada pergunta (o da cópia guardada ou, para registros antigos, o da
+       questão de hoje). Enquetes e perguntas fora da nota não entram. */
+    function relatorioPorDescritor(sessoes, descritorDe) {
+        const grupos = new Map();
+        for (const s of sessoes) {
+            if (s.ignorada || !avaliada(s.questao)) continue;
+            const d = descritorDe ? descritorDe(s) : (s.questao && s.questao.descritor);
+            if (!d) continue;
+            const g = grupos.get(d) || { descritor: d, perguntas: 0, respostas: 0, acertos: 0 };
+            g.perguntas++;
+            for (const l of Object.values(s.respostas)) { g.respostas++; if (acertou(s.questao, l)) g.acertos++; }
+            grupos.set(d, g);
+        }
+        return [...grupos.values()].map((g) => Object.assign(g, { percentual: percentual(g.acertos, g.respostas) }))
+            .sort((a, b) => (a.percentual == null ? 101 : a.percentual) - (b.percentual == null ? 101 : b.percentual) || a.descritor.localeCompare(b.descritor));
+    }
+
     /* ----- planilha ----- */
 
     function csvRelatorio(turma, relatorio) {
@@ -534,7 +656,8 @@
         registrarResposta, apagarResposta, contagem, corretasDe, avaliada, acertou, embaralhar,
         relatorioTurma, relatorioAluno, periodo, dentroDoPeriodo, maisErradas, iso,
         lerListaAlunos, trocarCartao, arquivarAluno, proximoCartao, lerQuestoesColadas,
-        exportarPacote, importarPacote, mesclar, fatiar, csvRelatorio
+        exportarPacote, importarPacote, mesclar, fatiar, csvRelatorio,
+        NOMES_VERSAO, gerarVersoes, versoesValidas, usaVersoes, gabaritoDaVersao, conferirVersoes, relatorioPorDescritor
     };
 
     if (typeof module === 'object' && module.exports) module.exports = Dados;

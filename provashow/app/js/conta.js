@@ -32,7 +32,13 @@
     }
 
     /* Espera até haver uma conta válida (sessão guardada ou login novo). */
+    /* app/?demo: modo demonstração, sem login e sem nuvem. Os dados (de
+       mentira) ficam só neste aparelho, separados de qualquer conta, para
+       experimentar as funções novas sem mexer nos dados da escola. */
+    conta.demo = new URLSearchParams(location.search).has('demo');
+
     conta.garantirLogin = async function () {
+        if (conta.demo) return { usuario: { id: 'demonstracao' }, perfil: { nome: 'Professor(a) de demonstração', papel: 'professor' }, demo: true };
         if (!Nuvem.disponivel()) {
             mostrarLogin('Não foi possível carregar o acesso à nuvem da escola. Confira a internet e recarregue a página.');
             return new Promise(() => {});
@@ -73,6 +79,22 @@
     };
 
     conta.depoisDeEntrar = async function (quem) {
+        if (quem.demo) {
+            /* sem conta.usuario: a sincronização nunca roda */
+            conta.perfil = quem.perfil;
+            conta.estado = 'demo';
+            esconderLogin();
+            desenharSelo();
+            document.body.classList.add('modo-demo');
+            if (!PS.d.turmas.length && !PS.d.conjuntos.length) {
+                const ex = dadosDemo();
+                PS.d.turmas = ex.turmas; PS.d.conjuntos = ex.conjuntos;
+                PS.salvar(true);
+                PS.desenhar();
+            }
+            PS.avisar('Modo demonstração: nada vai para a nuvem da escola.');
+            return;
+        }
         conta.usuario = quem.usuario;
         conta.perfil = quem.perfil;
         esconderLogin();
@@ -92,6 +114,38 @@
         window.addEventListener('online', () => sincronizar());
         document.addEventListener('visibilitychange', () => { if (!document.hidden) sincronizar(); });
     };
+
+    /* turma de 38 alunos e um teste semanal com descritores e 4 versões */
+    function dadosDemo() {
+        const ex = Dados.exemplo();
+        const nomes = ['Ana Beatriz', 'Bruno Lima', 'Carla Sousa', 'Davi Rocha', 'Eva Martins', 'Felipe Alves', 'Gabriela Nunes', 'Heitor Costa', 'Isabela Freitas', 'João Pedro',
+            'Kaio Mendes', 'Larissa Gomes', 'Mateus Pinto', 'Natália Ramos', 'Otávio Dias', 'Paula Teixeira', 'Rafael Moura', 'Sabrina Lopes', 'Tiago Barros', 'Ursula Melo',
+            'Vitor Cardoso', 'Wesley Farias', 'Yasmin Torres', 'Zeca Batista', 'Alice Ribeiro', 'Breno Castro', 'Clara Viana', 'Diego Pires', 'Elisa Rezende', 'Fábio Matos',
+            'Giovana Cunha', 'Hugo Santana', 'Iara Fontes', 'Júlia Prado', 'Lucas Brito', 'Marina Leal', 'Nícolas Paiva', 'Olívia Campos'];
+        const turma = {
+            id: Dados.novoId(), nome: '2ª B (demonstração)', cor: '#2e86de', arquivada: false, fila: [], alterado: new Date().toISOString(), removido: null,
+            alunos: nomes.map((nome, i) => ({ id: Dados.novoId(), nome, cartao: i + 1, arquivado: false, chave: Dados.novaChave() }))
+        };
+        const q = (enunciado, opcoes, certa, descritor) => Dados.novaQuestao({ enunciado, opcoes: opcoes.map((texto) => ({ texto, imagem: '' })), corretas: [certa], descritor });
+        const teste = {
+            id: Dados.novoId(), titulo: 'Teste semanal 1 (demonstração)', pastaId: null, embaralhar: false, alterado: new Date().toISOString(), removido: null,
+            questoes: [
+                q('Qual fração é igual a 0,25?', ['1/2', '1/4', '2/5', '3/4'], 'B', 'SPAECE-MT:D16'),
+                q('Uma camisa de R$ 40,00 teve 15% de desconto. Quanto passou a custar?', ['R$ 25,00', 'R$ 30,00', 'R$ 34,00', 'R$ 36,00'], 'C', 'SPAECE-MT:D16'),
+                q('A média de 18, 20 e 22 é:', ['18', '19', '20', '22'], 'C', 'SPAECE-MT:D78'),
+                q('Um terreno retangular mede 10 m por 12 m. Qual é a área?', ['22 m²', '44 m²', '100 m²', '120 m²'], 'D', 'SPAECE-MT:D67'),
+                q('"A biblioteca abre às 7h, mas só empresta livros depois das 9h." Pode-se concluir que:', ['é possível ler na biblioteca às 8h', 'a biblioteca fecha às 9h', 'não há empréstimo pela manhã', 'só abre às 9h'], 'A', 'SPAECE-LP:D02'),
+                q('Em "Choveu muito; por isso, a feira foi adiada", a expressão "por isso" indica:', ['oposição', 'consequência', 'tempo', 'comparação'], 'B', 'SPAECE-LP:D17'),
+                q('Qual frase expressa uma opinião?', ['A feira começa às 8h.', 'A escola tem 346 alunos.', 'A feira deste ano foi a mais bonita.', 'O ginásio fica no térreo.'], 'C', 'SPAECE-LP:D06'),
+                q('O assunto principal de um aviso sobre a vacinação na escola é:', ['a vacinação', 'o horário do almoço', 'o uniforme', 'a biblioteca'], 'A', 'SPAECE-LP:D05')
+            ]
+        };
+        teste.versoes = Dados.gerarVersoes(teste, 4);
+        turma.fila = [teste.id];
+        ex.turmas.unshift(turma);
+        ex.conjuntos.unshift(teste);
+        return ex;
+    }
 
     async function oferecerCopiaSemConta() {
         const marca = 'provashow-copia-decidida:' + conta.usuario.id;
@@ -171,12 +225,13 @@
 
     function textoSelo() {
         return {
-            parado: ['☁', 'Nuvem', ''],
-            enviando: ['⏳', 'Salvando…', 'Sincronizando com a nuvem da escola'],
-            pendente: ['⏳', 'Salvando…', 'Há alterações para enviar à nuvem'],
-            ok: ['☁', 'Salvo', 'Tudo salvo na nuvem da escola' + (conta.ultima ? ' às ' + conta.ultima.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '')],
-            offline: ['⚠', 'Sem internet', `Sem internet: ${PS.plural(conta.pendentes, 'alteração guardada', 'alterações guardadas')} só neste aparelho, até a conexão voltar`],
-            erro: ['⚠', 'Não salvo', conta.erro || 'Não foi possível salvar na nuvem']
+            parado: [PS.icone('nuvem'), 'Nuvem', ''],
+            demo: [PS.icone('aviso'), 'Demonstração', 'Modo demonstração: os dados ficam só neste aparelho e nada vai para a nuvem da escola'],
+            enviando: [PS.icone('relogio'), 'Salvando…', 'Sincronizando com a nuvem da escola'],
+            pendente: [PS.icone('relogio'), 'Salvando…', 'Há alterações para enviar à nuvem'],
+            ok: [PS.icone('nuvem'), 'Salvo', 'Tudo salvo na nuvem da escola' + (conta.ultima ? ' às ' + conta.ultima.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '')],
+            offline: [PS.icone('aviso'), 'Sem internet', `Sem internet: ${PS.plural(conta.pendentes, 'alteração guardada', 'alterações guardadas')} só neste aparelho, até a conexão voltar`],
+            erro: [PS.icone('aviso'), 'Não salvo', conta.erro || 'Não foi possível salvar na nuvem']
         }[conta.estado];
     }
 
@@ -201,19 +256,26 @@
     /* ----- conta (na tela Mais) ----- */
 
     PS.htmlConta = function () {
+        if (conta.demo) {
+            return `<section class="cartao-painel conta-cartao">
+                <h2>${PS.icone('aviso')} Modo demonstração</h2>
+                <p class="sub">Você está sem login, com uma turma e um teste de mentira. Nada daqui vai para a nuvem da escola nem aparece na sua conta.</p>
+                <div class="botoes"><a class="btn btn-principal" href="./">Voltar para o app da escola</a><button class="btn btn-p btn-perigo" data-acao="demo-recomecar">Recomeçar a demonstração</button></div>
+            </section>`;
+        }
         const p = conta.perfil || {};
         const papel = { gestao: 'Gestão', pca: 'PCA', professor: 'Professor(a)' }[p.papel] || '';
         return `<section class="cartao-painel conta-cartao">
-            <h2>👤 Sua conta</h2>
+            <h2>${PS.icone('pessoa')} Sua conta</h2>
             <p><strong>${esc(p.nome || '')}</strong><br><span class="sub">${esc(p.email || (conta.usuario && conta.usuario.email) || '')} · ${papel}${p.area ? ' · ' + esc(p.area) : ''}</span></p>
             <p class="sub" id="detalhe-nuvem"></p>
             <div class="botoes">
-                <button class="btn btn-p" data-acao="sincronizar-agora">☁ Sincronizar agora</button>
-                <button class="btn btn-p" data-acao="trocar-senha">🔑 Trocar senha</button>
+                <button class="btn btn-p" data-acao="sincronizar-agora">${PS.icone('nuvem')} Sincronizar agora</button>
+                <button class="btn btn-p" data-acao="trocar-senha">Trocar senha</button>
                 <button class="btn btn-p btn-perigo" data-acao="sair">Sair</button>
             </div>
-            ${p.papel === 'gestao' ? `<div class="botoes margem"><a class="btn btn-principal" href="#admin">🛡 Administração: convidar professores</a>
-                <a class="btn" href="#escola">🏫 Relatórios da escola</a></div>` : ''}
+            ${p.papel === 'gestao' ? `<div class="botoes margem"><a class="btn btn-principal" href="#admin">${PS.icone('escudo')} Administração: convidar professores</a>
+                <a class="btn" href="#escola">${PS.icone('relatorios')} Relatórios da escola</a></div>` : ''}
             <p class="sub">A mesma conta do Montador de Provas. Esqueceu a senha? Peça à gestão um link para criar uma senha nova.</p>
         </section>`;
     };
@@ -233,8 +295,16 @@
             Nuvem.trocarSenha(atual, nova).then(() => { dlg.close(); PS.avisar('Senha trocada.'); }).catch((erro) => { msg.textContent = erro.message; });
             return false;
         }, { confirmar: 'Trocar senha' }),
+        'demo-recomecar': () => PS.confirmar('Apagar os dados da demonstração e começar de novo?', async () => {
+            const d = Dados.vazio();
+            const ex = dadosDemo();
+            d.turmas = ex.turmas; d.conjuntos = ex.conjuntos;
+            PS.d = d;
+            await PS.salvar(true);
+            PS.ir('inicio');
+        }),
         'sair': () => PS.dialogo(`<h2>Sair da conta</h2>
-            <p class="sub">${conta.estado === 'ok' ? 'Tudo está salvo na nuvem da escola.' : '⚠ Há alterações que ainda não chegaram à nuvem (' + esc(textoSelo()[2]) + '). Se apagar a cópia deste aparelho, elas se perdem.'}</p>
+            <p class="sub">${conta.estado === 'ok' ? 'Tudo está salvo na nuvem da escola.' : 'Há alterações que ainda não chegaram à nuvem (' + esc(textoSelo()[2]) + '). Se apagar a cópia deste aparelho, elas se perdem.'}</p>
             <label class="interruptor"><input type="checkbox" id="apagar-copia"> Apagar a cópia dos meus dados deste aparelho (computador compartilhado)</label>`, (dlg) => {
             if (PS.aulaViva) { PS.avisar('Encerre a aula ao vivo antes de sair.'); return false; }
             const apagar = dlg.querySelector('#apagar-copia').checked;
@@ -256,7 +326,7 @@
         if (!conta.perfil || conta.perfil.papel !== 'gestao') { PS.ir('mais'); return; }
         const conteudo = PS.$('#conteudo');
         conteudo.innerHTML = `<a class="voltar" href="#mais">&larr; Mais</a>
-            <div class="cabeca"><div><h1>🏫 Relatórios da escola</h1><p class="sub">Os relatórios de todos os professores, guardados na nuvem da escola — inclusive de quem não está mais na escola. Só leitura.</p></div></div>
+            <div class="cabeca"><div><h1>Relatórios da escola</h1><p class="sub">Os relatórios de todos os professores, guardados na nuvem da escola — inclusive de quem não está mais na escola. Só leitura.</p></div></div>
             <p class="vazio">Carregando…</p>`;
         let professores;
         try { professores = await Nuvem.listarProfessores(); } catch (erro) {
@@ -269,7 +339,7 @@
             const t = turmas.find((x) => x.id === escola.turma) || turmas[0];
             const r = t ? Dados.relatorioTurma(t, d.sessoes.filter((s) => s.turmaId === t.id).sort((a, b) => a.data.localeCompare(b.data))) : null;
             conteudo.innerHTML = `<a class="voltar" href="#mais">&larr; Mais</a>
-                <div class="cabeca"><div><h1>🏫 Relatórios da escola</h1><p class="sub">Os relatórios de todos os professores, guardados na nuvem da escola. Só leitura.</p></div>
+                <div class="cabeca"><div><h1>Relatórios da escola</h1><p class="sub">Os relatórios de todos os professores, guardados na nuvem da escola. Só leitura.</p></div>
                 ${r && r.sessoes.length ? '<button class="btn" data-acao="escola-csv">⬇ CSV</button>' : ''}</div>
                 <div class="filtros cartao-painel">
                     <div><label for="escola-prof">Professor(a)</label><select id="escola-prof"><option value="">Escolha…</option>${professores.map((p) => `<option value="${p.id}" ${p.id === escola.professor ? 'selected' : ''}>${esc(p.nome)}${p.ativo ? '' : ' (inativo)'}</option>`).join('')}</select></div>

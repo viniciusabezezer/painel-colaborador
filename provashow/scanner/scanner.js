@@ -80,7 +80,9 @@
         const naTurma = new Set(estado.turma.alunos.map((a) => a.cartao));
         const n = [...respondidos()].filter((c) => naTurma.has(c)).length;
         $('#info-turma').textContent = estado.turma.nome;
-        $('#info-pergunta').textContent = `Pergunta ${estado.indice + 1} de ${estado.total}`;
+        $('#info-pergunta').textContent = estado.rotulo || `Pergunta ${estado.indice + 1} de ${estado.total}`;
+        /* em modo prova, gráfico e resposta não existem */
+        ['#botao-grafico', '#botao-revelar'].forEach((sel) => { const b = $(sel); if (b) b.hidden = !!estado.prova; });
         $('#enunciado-mini').textContent = Texto.simples(q.enunciado);
         $('#n-responderam').textContent = n;
         $('#n-total').textContent = 'de ' + estado.turma.alunos.length;

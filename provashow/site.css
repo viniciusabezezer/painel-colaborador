@@ -48,7 +48,7 @@
 }
 .tela-celular { height: 100%; border-radius: 19px; background: linear-gradient(160deg, #6c4ab6, #2b1650); color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; }
 .tela-celular span { font-size: 26px; font-weight: 800; }
-.tela-celular small { color: #d9d0ee; }
+.tela-celular small { color: #d6e9f5; }
 
 .secao { max-width: 1160px; margin: 0 auto; padding: 70px 20px; }
 .secao h2 { font-size: clamp(28px, 3.6vw, 42px); font-weight: 800; text-align: center; }
@@ -86,7 +86,7 @@
 
 .chamada-final { background: linear-gradient(135deg, var(--palco), var(--palco-escuro)); color: #fff; text-align: center; padding: 70px 20px; }
 .chamada-final h2 { font-size: clamp(28px, 3.6vw, 42px); }
-.chamada-final p { color: #d9d0ee; font-size: 18px; margin-top: 8px; }
+.chamada-final p { color: #d6e9f5; font-size: 18px; margin-top: 8px; }
 .chamada-final .hero-botoes { justify-content: center; }
 
 .rodape { text-align: center; padding: 26px 20px 40px; color: var(--tinta-suave); font-size: 14px; display: flex; flex-direction: column; gap: 4px; }

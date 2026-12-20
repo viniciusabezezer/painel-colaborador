@@ -561,3 +561,121 @@ input:focus, textarea:focus, select:focus { outline: none; border-color: var(--p
 .titulo-secao small { font-weight: 500; font-size: 14px; }
 #botao-admin { border-color: hsla(var(--h-azul), 78%, 40%, .35); color: var(--palco); }
 @media (max-width: 720px) { .linha-convite .botoes { margin-left: 50px; } }
+
+/* ===================================================================
+   Redesenho no visual do MaluLinks (dez/2026): ícones de traço, cor por
+   seção, barra de baixo flutuante, modo prova, versões e descritores.
+   =================================================================== */
+
+/* cor de cada seção, como as categorias do MaluLinks:
+   turmas = verde (alunos), biblioteca e aula = azul (professores),
+   relatórios = laranja (coordenação) */
+body { --secao-h: var(--h-azul); }
+body[data-tela="turmas"], body[data-tela="turma"] { --secao-h: var(--h-verde); }
+body[data-tela="relatorios"], body[data-tela="aulas"], body[data-tela="relatorio-aula"], body[data-tela="relatorio-aluno"], body[data-tela="escola"] { --secao-h: var(--h-laranja); }
+.cabeca > div:first-child:has(> h1)::after { background: linear-gradient(90deg, hsl(var(--secao-h), 70%, 46%), hsla(var(--secao-h), 80%, 60%, .25)); animation: none; }
+.titulo-secao::before { background: linear-gradient(180deg, hsl(var(--secao-h), 70%, 50%), hsl(var(--secao-h), 60%, 36%)); }
+.cabeca .selo { text-transform: uppercase; letter-spacing: 1.6px; font-size: 11px; font-weight: 800; background: hsla(var(--secao-h), 78%, 46%, .12); color: hsl(var(--secao-h), 62%, 26%); border: 1px solid hsla(var(--secao-h), 78%, 46%, .2); }
+
+/* atalhos do início com ícone de traço */
+.atalhos-inicio span .ic { width: 26px; height: 26px; color: hsl(var(--ah), 60%, 40%); }
+.atalhos-inicio a:hover span .ic { color: hsl(var(--ah), 60%, 32%); }
+.icone-item .ic { width: 20px; height: 20px; color: var(--palco); }
+.conjunto-icone .ic, .pasta-icone .ic { color: inherit; }
+.pasta-icone .ic { color: hsl(var(--h-laranja), 90%, 40%); }
+.capa-pacote .ic, .capa-editavel .ic { width: 42px; height: 42px; color: var(--palco); }
+.estado-nuvem .ic { width: 16px; height: 16px; }
+
+/* aviso (toast) escuro com a ação em laranja, como no MaluLinks */
+.aviso { background: var(--tinta); border-radius: 14px; padding: 12px 14px 12px 18px; }
+.aviso .desfazer { background: var(--laranja-vivo); color: #fff; border-radius: 10px; padding: 6px 12px; margin-left: 12px; }
+
+/* barra de baixo do celular: vidro flutuante e o botão da aula em destaque */
+@media (max-width: 720px) {
+    .abas-baixo {
+        left: 10px; right: 10px; bottom: max(10px, env(safe-area-inset-bottom)); border-radius: 22px;
+        border: 1px solid var(--vidro-borda); box-shadow: 0 18px 40px -18px rgba(20, 50, 30, .35); padding: 4px 6px;
+    }
+    .abas-baixo a { min-height: 48px; justify-content: center; font-size: 11px; }
+    .abas-baixo a span .ic { width: 22px; height: 22px; }
+    .abas-baixo a.aba-aula { overflow: visible; }
+    .abas-baixo .aba-aula-botao {
+        width: 50px; height: 50px; margin-top: -24px; border-radius: 17px; color: #fff; display: inline-flex; align-items: center; justify-content: center;
+        background: linear-gradient(135deg, hsl(var(--h-azul), 85%, 50%), var(--palco-escuro)); box-shadow: 0 10px 22px -8px hsla(var(--h-azul), 78%, 40%, .8);
+    }
+    .abas-baixo .aba-aula-botao .ic { width: 24px; height: 24px; }
+    .abas-baixo .aba-aula-botao .ic .fill { opacity: .35; }
+    .abas-baixo a.aba-aula.ativa { background: none; }
+    .conteudo { padding-bottom: 120px; }
+    .aviso { bottom: 96px; }
+}
+
+/* ----- aula ao vivo ----- */
+.aula-topo-questao { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.selo-prova { background: hsla(255, 58%, 55%, .14); color: hsl(255, 50%, 36%); text-transform: uppercase; letter-spacing: 1.2px; font-size: 11.5px; }
+.faixa-prova { display: flex; align-items: center; gap: 8px; font-size: 13.5px; font-weight: 600; color: hsl(214, 62%, 26%); background: hsla(var(--h-azul), 78%, 46%, .1); border: 1px solid hsla(var(--h-azul), 78%, 46%, .2); border-radius: 12px; padding: 8px 12px; }
+.pontinho.zero { border-color: hsla(255, 58%, 55%, .6); color: hsl(255, 50%, 40%); }
+.pontinho.zero.atual { background: hsl(255, 58%, 52%); border-color: hsl(255, 58%, 52%); color: #fff; }
+.pontos { flex-wrap: wrap; justify-content: center; }
+.prova-painel { display: flex; flex-direction: column; gap: 10px; padding: 6px 2px; }
+.prova-painel h2 { font-size: 24px; font-weight: 800; letter-spacing: -.5px; }
+.prova-etapa { font-size: 11.5px; font-weight: 800; letter-spacing: 1.6px; text-transform: uppercase; color: hsl(255, 50%, 40%); }
+.prova-posicao { flex-direction: row; align-items: center; gap: 18px; }
+.prova-posicao > div:last-child { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.anel { --p: 0; width: 120px; height: 120px; flex: none; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+    background: conic-gradient(var(--palco) calc(var(--p) * 1%), #e7e9e1 0); }
+.anel > div { width: 94px; height: 94px; border-radius: 50%; background: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.anel strong { font-size: 32px; font-weight: 800; line-height: 1; }
+.anel span { font-size: 13px; color: var(--tinta-suave); font-weight: 600; }
+.versoes-contagem { display: grid; grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); gap: 8px; }
+.versoes-contagem > div { color: #fff; border-radius: 16px; padding: 10px 6px; display: flex; flex-direction: column; align-items: center; }
+.versoes-contagem b { font-size: 30px; line-height: 1; }
+.versoes-contagem span { font-size: 13px; font-weight: 700; }
+.aviso-inline { display: flex; gap: 8px; align-items: flex-start; font-size: 13.5px; color: hsl(22, 90%, 28%); background: hsla(30, 100%, 56%, .12); border: 1px solid hsla(30, 100%, 56%, .3); border-radius: 12px; padding: 8px 12px; }
+.aviso-inline .ic { margin-top: 2px; }
+.btn-proxima { width: 100%; min-height: 54px; font-size: 17px; border-radius: 16px; }
+.btn-grande-leitura { background: linear-gradient(135deg, hsl(var(--h-azul), 85%, 50%), var(--palco)); border-color: transparent; color: #fff; }
+.btn-grande-leitura.lendo { background: #fff; color: var(--palco); border-color: var(--palco); }
+.filtro-chamada { margin: 4px 0 2px; }
+.todos-lidos { display: flex; align-items: center; gap: 8px; color: var(--verde); font-weight: 700; margin: 8px 0; }
+.versao-aluno { font-size: 11px; font-weight: 800; color: hsl(255, 50%, 40%); background: hsla(255, 58%, 55%, .12); border-radius: 6px; padding: 1px 5px; }
+.aluno .r:not([class*="letra-"]) { background: var(--palco); }
+.ic-via { width: 14px; height: 14px; color: var(--tinta-suave); }
+.conexao .selo .ic { width: 14px; height: 14px; }
+@media (max-width: 720px) {
+    .prova-posicao { flex-direction: column; text-align: center; }
+    .prova-posicao > div:last-child { align-items: center; }
+    .prova-painel h2 { font-size: 21px; }
+}
+
+/* ----- versões da prova (gerar e imprimir) ----- */
+.versoes-gerar { display: flex; flex-direction: column; gap: 10px; margin-bottom: 16px; }
+.tabela-versoes { width: 100%; border-collapse: collapse; font-size: 14px; }
+.tabela-versoes th, .tabela-versoes td { padding: 6px 8px; border-bottom: 1px solid var(--linha); text-align: left; white-space: nowrap; }
+.tabela-versoes thead th { font-size: 12px; letter-spacing: 1px; text-transform: uppercase; color: var(--tinta-suave); }
+.letra-mini { display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 22px; border-radius: 7px; color: #fff; font-weight: 800; font-size: 12px; padding: 0 4px; }
+.letra-mini.sem { background: #d9dcd2; color: var(--tinta); }
+.opcoes-conjunto { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+
+/* ----- descritor no editor e nos relatórios ----- */
+.campo-descritor { display: flex !important; align-items: center; gap: 8px; margin: 10px 0 0 !important; font-weight: 600; color: var(--tinta-suave); }
+.campo-descritor .ic { color: hsl(var(--h-laranja), 90%, 42%); width: 18px; height: 18px; }
+.campo-descritor select { flex: 1; min-width: 0; font-size: 14px; }
+.por-descritor { margin: 16px 0; display: flex; flex-direction: column; gap: 12px; }
+.por-descritor h2 { font-size: 18px; display: flex; align-items: center; gap: 8px; }
+.por-descritor h2 .ic { color: hsl(var(--h-laranja), 90%, 42%); }
+.linha-descritor { display: flex; flex-direction: column; gap: 4px; }
+.linha-descritor-topo { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; }
+.linha-descritor small { color: var(--tinta-suave); font-size: 12.5px; }
+.barra-descritor { height: 10px; border-radius: 999px; background: #ece9e0; overflow: hidden; }
+.barra-descritor i { display: block; height: 100%; border-radius: 999px; background: var(--palco); }
+.barra-descritor.bom i { background: var(--verde-vivo); }
+.barra-descritor.medio i { background: var(--amarelo); }
+.barra-descritor.baixo i { background: #e4572e; }
+.pct.bom { color: var(--verde); } .pct.medio { color: #a86a00; } .pct.baixo { color: var(--perigo); }
+.selo-descritor { background: hsla(var(--h-laranja), 100%, 56%, .16); color: hsl(22, 90%, 30%); }
+@media print { .por-descritor { break-inside: avoid; } }
+
+/* modo demonstração (app/?demo): selo âmbar no topo */
+.estado-nuvem.demo { background: #fff4d6; color: #7a5600; border-color: #f2d27a; }
+@media (max-width: 720px) { .estado-nuvem.demo .texto-selo { display: inline; } }

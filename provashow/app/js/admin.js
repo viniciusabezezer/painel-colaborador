@@ -47,8 +47,8 @@
             <p class="sub">Envie pelo WhatsApp. ${r.telefone ? 'A conversa com o número informado abre direto.' : 'Escolha o contato na hora de enviar.'}</p>
             <textarea class="mensagem-convite" readonly rows="8">${esc(texto)}</textarea>
             <div class="botoes margem">
-                <a class="btn btn-whatsapp" href="${esc(linkWhatsApp(r.telefone, texto))}" target="_blank" rel="noopener">💬 Enviar pelo WhatsApp</a>
-                <button class="btn" type="button" id="copiar-convite">📋 Copiar mensagem</button>
+                <a class="btn btn-whatsapp" href="${esc(linkWhatsApp(r.telefone, texto))}" target="_blank" rel="noopener">Enviar pelo WhatsApp</a>
+                <button class="btn" type="button" id="copiar-convite">${PS.icone('colar')} Copiar mensagem</button>
             </div>
             <p class="sub">Este link só aparece agora. Se perder, use “Reenviar” na lista: sai um link novo e o antigo deixa de valer.</p>`,
         null, { confirmar: 'Pronto', semCancelar: true });
@@ -72,7 +72,7 @@
             const lista = await Nuvem.convites.listar();
             if (!PS.$('#lista-convites')) return;
             caixa.innerHTML = lista.length ? lista.map((c) => `<div class="linha-item linha-convite">
-                <span class="icone-item">${c.situacao === 'usado' ? '✅' : c.situacao === 'aberto' ? '✉️' : '⌛'}</span>
+                <span class="icone-item">${c.situacao === 'usado' ? PS.icone('certo') : c.situacao === 'aberto' ? PS.icone('relogio') : PS.icone('aviso')}</span>
                 <span class="linha-texto"><strong>${esc(c.nome)}</strong><small>${PAPEIS[c.papel] || ''}${c.area ? ' · ' + esc(AREAS[c.area] || c.area) : ''} · enviado em ${esc(PS.dataCurta(c.criadoEm))}</small>${seloConvite(c)}</span>
                 ${c.situacao === 'usado' ? '' : `<span class="botoes">
                     <button class="btn btn-p" data-acao="convite-reenviar" data-id="${c.id}" title="Gera um link novo; o anterior deixa de valer">↻ Reenviar</button>
@@ -105,10 +105,10 @@
         const lista = professores.filter((p) => !termo || Dados.semAcento(p.nome + ' ' + p.email).toLowerCase().includes(termo));
         PS.$('#conta-profs').textContent = PS.plural(professores.length, 'conta');
         caixa.innerHTML = lista.map((p) => `<div class="linha-item">
-            <span class="icone-item">${p.papel === 'gestao' ? '🛡' : '👤'}</span>
+            <span class="icone-item">${p.papel === 'gestao' ? PS.icone('escudo') : PS.icone('pessoa')}</span>
             <span class="linha-texto"><strong>${esc(p.nome)}</strong><small>${esc(p.email)} · ${PAPEIS[p.papel] || ''}${p.area ? ' · ' + esc(p.area) : ''}</small></span>
             <span class="linha-selos">${!p.ativo ? '<span class="selo selo-cinza">Desativada</span>' : p.nuncaEntrou ? '<span class="selo">Nunca entrou</span>' : ''}</span>
-            ${p.ativo ? `<button class="btn btn-p" data-acao="convite-senha" data-id="${p.id}" title="Manda um link para criar uma senha nova">🔑 Link de senha</button>` : ''}
+            ${p.ativo ? `<button class="btn btn-p" data-acao="convite-senha" data-id="${p.id}" title="Manda um link para criar uma senha nova">Link de senha</button>` : ''}
         </div>`).join('') || '<p class="vazio">Ninguém com esse nome.</p>';
     }
 
@@ -122,7 +122,7 @@
             <div class="cabeca"><div><h1>Administração</h1><p class="sub">Convide os professores pelo WhatsApp. Cada um abre o link, escolhe o e-mail e cria a própria senha. A conta vale no ProvaShow e no Montador de Provas.</p></div></div>
             <div class="duas-colunas">
                 <section class="cartao-painel">
-                    <h2>✉️ Convidar professor novo</h2>
+                    <h2>${PS.icone('pessoa')} Convidar professor novo</h2>
                     <form id="form-convidar" autocomplete="off">
                         <label for="cv-nome">Nome do professor</label>
                         <input type="text" id="cv-nome" maxlength="120" placeholder="Ex.: Maria Fernandes" required>
@@ -140,7 +140,7 @@
                     </form>
                 </section>
                 <section class="cartao-painel">
-                    <div class="secao-topo"><h2>📨 Convites enviados</h2><button class="btn btn-p" data-acao="convites-atualizar">↻ Atualizar</button></div>
+                    <div class="secao-topo"><h2>Convites enviados</h2><button class="btn btn-p" data-acao="convites-atualizar">↻ Atualizar</button></div>
                     <div class="lista-itens" id="lista-convites"><p class="vazio">Carregando…</p></div>
                 </section>
             </div>

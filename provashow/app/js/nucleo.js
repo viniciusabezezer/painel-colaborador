@@ -15,7 +15,8 @@
         $$: (s, r) => Array.from((r || document).querySelectorAll(s)),
         esc: Texto.esc,
         html: Texto.html,
-        simples: Texto.simples
+        simples: Texto.simples,
+        icone: (nome, classe) => Icones.svg(nome, classe)
     };
     global.PS = PS;
 
@@ -113,7 +114,7 @@
     PS.ir = (hash) => { if (location.hash === '#' + hash) PS.desenhar(); else location.hash = hash; };
 
     const ABA_DA_TELA = {
-        inicio: 'inicio', biblioteca: 'biblioteca', conjunto: 'biblioteca', busca: 'biblioteca', lixeira: 'biblioteca', pacotes: 'biblioteca', pacote: 'biblioteca', explorar: 'biblioteca',
+        inicio: 'inicio', biblioteca: 'biblioteca', conjunto: 'biblioteca', versoes: 'biblioteca', busca: 'biblioteca', lixeira: 'biblioteca', pacotes: 'biblioteca', pacote: 'biblioteca', explorar: 'biblioteca',
         turmas: 'turmas', turma: 'turmas', aula: 'aula', relatorios: 'relatorios', aulas: 'relatorios', 'relatorio-aula': 'relatorios', 'relatorio-aluno': 'relatorios',
         escola: 'mais', ajustes: 'mais', mais: 'mais', admin: 'admin'
     };

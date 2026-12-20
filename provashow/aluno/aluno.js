@@ -67,7 +67,7 @@
     function desenhar() {
         const q = estado.questao;
         mostrar('pergunta');
-        $('#progresso').textContent = `${estado.conjunto} · ${estado.indice + 1}/${estado.total}`;
+        $('#progresso').textContent = `${estado.conjunto} · ${estado.rotulo || (estado.indice + 1) + '/' + estado.total}`;
         $('#enunciado').innerHTML = Texto.html(q.enunciado);
         $('#midia').innerHTML = q.midia && q.midia.tipo === 'video' ? Midia.html(q.midia) : (q.temMidia ? '<p class="sub">Veja a imagem no telão.</p>' : '');
         const contagem = estado.contagem;

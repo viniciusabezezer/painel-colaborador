@@ -21,14 +21,15 @@
             <div class="cabeca cabeca-editor">
                 <input class="titulo-editavel" type="text" value="${esc(c.titulo)}" data-campo="titulo" aria-label="Título do conjunto" maxlength="120">
                 <div class="botoes">
-                    <button class="btn btn-verde" data-acao="apresentar-conjunto">▶ Apresentar</button>
-                    <button class="btn" data-acao="previa">👁 Prévia</button>
-                    <button class="btn" data-acao="colar-questoes">📋 Colar várias</button>
+                    <button class="btn btn-verde" data-acao="apresentar-conjunto">${PS.icone('aula')} Apresentar</button>
+                    <button class="btn" data-acao="previa">${PS.icone('olho')} Prévia</button>
+                    <button class="btn" data-acao="colar-questoes">${PS.icone('colar')} Colar várias</button>
                     <button class="btn btn-p btn-icone" data-acao="menu-editor" aria-label="Mais opções">⋯</button>
                 </div>
             </div>
             <div class="opcoes-conjunto">
-                <label class="interruptor"><input type="checkbox" data-campo="embaralhar" ${c.embaralhar ? 'checked' : ''}> 🔀 Embaralhar as alternativas ao apresentar</label>
+                <label class="interruptor"><input type="checkbox" data-campo="embaralhar" ${c.embaralhar ? 'checked' : ''}> Embaralhar as alternativas ao apresentar</label>
+                <a class="btn btn-p ${Dados.usaVersoes(c) ? 'btn-principal' : ''}" href="#versoes/${c.id}">${PS.icone('camadas')} ${Dados.usaVersoes(c) ? `Prova em ${c.versoes.quantas} versões` : c.versoes && c.versoes.ordens ? 'Versões: gerar de novo' : 'Prova com versões'}</a>
                 <span class="sub">${PS.plural(c.questoes.length, 'pergunta')} · salvo automaticamente</span>
             </div>
             <div class="editor-corpo">
@@ -40,6 +41,15 @@
             </div>`;
     };
 
+    function opcoesDescritor(atual) {
+        const grupo = (matriz) => Descritores.LISTA.filter((d) => d.matriz === matriz)
+            .map((d) => `<option value="${d.id}" ${d.id === atual ? 'selected' : ''}>${esc(d.codigo + ' · ' + d.texto)}</option>`).join('');
+        const desconhecido = atual && !Descritores.buscar(atual) ? `<option value="${esc(atual)}" selected>${esc(atual)}</option>` : '';
+        return `<option value="">Sem descritor</option>${desconhecido}
+            <optgroup label="Língua Portuguesa (SPAECE)">${grupo('SPAECE-LP')}</optgroup>
+            <optgroup label="Matemática (SPAECE)">${grupo('SPAECE-MT')}</optgroup>`;
+    }
+
     function bloco(q, i, total) {
         const enquete = q.tipo === 'enquete';
         const m = q.midia;
@@ -48,8 +58,8 @@
             <div class="questao-topo">
                 <span class="numero">${i + 1}</span>
                 <div class="alternar-tipo" role="group" aria-label="Tipo de pergunta">
-                    <button class="${!enquete ? 'ativo' : ''}" data-acao="tipo" data-tipo="avaliada" title="Tem resposta certa">✔ Avaliada</button>
-                    <button class="${enquete ? 'ativo' : ''}" data-acao="tipo" data-tipo="enquete" title="Sem resposta certa: opinião da turma">📊 Enquete</button>
+                    <button class="${!enquete ? 'ativo' : ''}" data-acao="tipo" data-tipo="avaliada" title="Tem resposta certa">${PS.icone('certo')} Avaliada</button>
+                    <button class="${enquete ? 'ativo' : ''}" data-acao="tipo" data-tipo="enquete" title="Sem resposta certa: opinião da turma">${PS.icone('grafico')} Enquete</button>
                 </div>
                 <div class="botoes">
                     <button class="btn btn-p btn-icone" data-acao="subir" title="Subir" ${i === 0 ? 'disabled' : ''}>↑</button>
@@ -66,9 +76,9 @@
                 <button data-acao="formatar" data-marca="~" title="Índice">x₂</button>
                 <button data-acao="equacao" title="Equação (Ctrl+E)">∑ Equação</button>
                 <span class="separador"></span>
-                <button data-acao="midia-imagem" title="Imagem ou gif">🖼 Imagem/GIF</button>
-                <button data-acao="midia-video" title="Vídeo do YouTube">🎬 Vídeo</button>
-                <button data-acao="midia-audio" title="Gravar ou enviar áudio">🔊 Áudio</button>
+                <button data-acao="midia-imagem" title="Imagem ou gif">Imagem/GIF</button>
+                <button data-acao="midia-video" title="Vídeo do YouTube">Vídeo</button>
+                <button data-acao="midia-audio" title="Gravar ou enviar áudio">Áudio</button>
             </div>
             <textarea data-campo="enunciado" placeholder="Escreva a pergunta…" rows="2" maxlength="1000">${esc(q.enunciado)}</textarea>
             <div class="previa-texto" ${/[*_^~$]/.test(q.enunciado) ? '' : 'hidden'}>${PS.html(q.enunciado)}</div>
@@ -96,7 +106,7 @@
                         ${o.imagem ? `<span class="opcao-img"><img src="${esc(o.imagem)}" alt=""><button class="tirar" data-acao="tirar-imagem-opcao" data-indice="${k}" title="Tirar imagem">✕</button></span>` : ''}
                         <input type="text" data-campo="opcao" data-indice="${k}" value="${esc(o.texto)}" placeholder="Alternativa ${L[k]}" maxlength="300">
                         ${certa ? '<span class="selo selo-verde">certa</span>' : ''}
-                        <button class="btn btn-p btn-icone" data-acao="imagem-opcao" data-indice="${k}" title="Imagem na alternativa">🖼</button>
+                        <button class="btn btn-p btn-icone" data-acao="imagem-opcao" data-indice="${k}" title="Imagem na alternativa" aria-label="Imagem na alternativa">Imagem</button>
                         ${q.opcoes.length > 2 ? `<button class="btn btn-p btn-icone" data-acao="tirar-opcao" data-indice="${k}" title="Tirar alternativa">✕</button>` : ''}
                     </div>`;
                 }).join('')}
@@ -106,6 +116,8 @@
                 <button class="btn btn-p" data-acao="verdadeiro-falso">Verdadeiro/Falso</button>
                 <span class="sub dica-certa">${enquete ? 'Enquete: a turma opina, ninguém erra.' : 'Toque na letra para marcar a certa (pode haver mais de uma).'}</span>
             </div>
+            ${enquete ? '' : `<label class="campo-descritor">${PS.icone('alvo')}<span>Descritor</span>
+                <select data-campo="descritor" aria-label="Descritor do SPAECE desta pergunta">${opcoesDescritor(q.descritor)}</select></label>`}
         </section>`;
     }
 
@@ -145,6 +157,7 @@
             if (link) link.innerHTML = `<span>${i + 1}</span>${esc(PS.simples(q.enunciado) || '(sem enunciado)')}`;
         }
         if (campo === 'opcao') q.opcoes[+e.target.dataset.indice].texto = e.target.value;
+        if (campo === 'descritor') q.descritor = e.target.value || null;
         if (campo === 'midia-inicio') q.midia.inicio = Midia.segundos(e.target.value);
         if (campo === 'midia-fim') q.midia.fim = Midia.segundos(e.target.value);
         mudou(c);
@@ -284,7 +297,7 @@
             let gravacao = null;
             PS.dialogo(`<h2>Áudio da pergunta</h2>
                 <p class="sub">Grave pelo microfone (leitura do enunciado, um trecho de música, a pronúncia de uma palavra…) ou envie um arquivo de áudio.</p>
-                <div class="botoes"><button type="button" class="btn btn-principal" id="gravar">⏺ Gravar</button><button type="button" class="btn" id="arquivo-audio">📁 Escolher arquivo</button></div>
+                <div class="botoes"><button type="button" class="btn btn-principal" id="gravar">⏺ Gravar</button><button type="button" class="btn" id="arquivo-audio">Escolher arquivo</button></div>
                 <p class="sub" id="estado-audio"></p><div id="previa-audio"></div>`, () => {
                 if (!q.midia || q.midia.tipo !== 'audio') return false;
                 mudou(c); redesenhar(c, i);
@@ -326,15 +339,15 @@
             const c = cx();
             const m = document.createElement('div');
             const itens = [
-                ['➜ Pôr na fila…', () => PS.porNaFila(c)],
-                ['📁 Mover para…', () => PS.moverPara('Mover “' + c.titulo + '”', c.pastaId, null, (destino) => { c.pastaId = destino; mudou(c); PS.desenhar(); })],
+                ['Pôr na fila…', () => PS.porNaFila(c)],
+                ['Mover para…', () => PS.moverPara('Mover “' + c.titulo + '”', c.pastaId, null, (destino) => { c.pastaId = destino; mudou(c); PS.desenhar(); })],
                 ['⧉ Duplicar conjunto', () => { const copia = PS.duplicarConjunto(c); PS.ir('conjunto/' + copia.id); }],
                 ['⬇ Exportar como pacote', () => {
                     const arquivo = JSON.stringify(Dados.exportarPacote(PS.d, { nome: c.titulo, descricao: '', conjuntos: [c.id] }));
                     PS.baixar(PS.nomeArquivo(c.titulo) + '.provashow.json', arquivo, 'application/json');
                 }],
-                ['🖨 Imprimir perguntas', () => imprimirConjunto(c)],
-                ['🗑 Excluir conjunto', () => { PS.excluirConjunto(c); PS.ir('biblioteca' + (c.pastaId ? '/' + c.pastaId : '')); }]
+                ['Imprimir perguntas', () => imprimirConjunto(c)],
+                ['Excluir conjunto', () => { PS.excluirConjunto(c); PS.ir('biblioteca' + (c.pastaId ? '/' + c.pastaId : '')); }]
             ];
             m.className = 'menu menu-flutuante';
             m.innerHTML = itens.map(([t], k) => `<button data-k="${k}" class="${k === itens.length - 1 ? 'btn-perigo' : ''}">${t}</button>`).join('');

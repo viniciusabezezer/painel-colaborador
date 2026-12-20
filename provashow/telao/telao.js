@@ -61,12 +61,13 @@
         const e = estado;
         $('#espera').hidden = true;
         $('#palco').hidden = false;
-        document.body.style.setProperty('--cor', e.turma.cor || '#4c2a85');
+        document.body.style.setProperty('--cor', e.turma.cor || '#1f5f8b');
         document.body.classList.toggle('compartilhando', compartilhar);
         const alunos = e.turma.alunos;
         const respondeu = new Set(e.respondidos || []);
         $('#t-turma').textContent = e.turma.nome;
-        $('#t-progresso').textContent = `${e.conjunto} · ${e.indice + 1}/${e.total}`;
+        $('#t-progresso').textContent = e.prova && e.prova.versoes ? `${e.conjunto} · ${e.prova.zero ? 'questão zero' : e.prova.posicao + '/' + e.total}` : `${e.conjunto} · ${e.indice + 1}/${e.total}`;
+        document.body.classList.toggle('em-prova', !!e.prova);
         $('#t-n').textContent = respondeu.size;
         $('#t-de').textContent = 'de ' + alunos.length;
         $('#t-faixa').hidden = !e.travada;
@@ -77,8 +78,18 @@
         const q = Object.assign({}, e.questao, { midia: ultimaMidia ? ultimaMidia.midia : null });
         const total = respondeu.size;
         /* o vídeo não pode ser recriado a cada atualização (voltaria do início) */
-        const chave = JSON.stringify([q.id, q.enunciado, q.opcoes, !!q.midia, q.layout, e.mostrarGrafico, e.revelar, e.contagem, q.corretas]);
-        if (chave !== chaveSlide) {
+        const chave = JSON.stringify([q.id, q.enunciado, q.opcoes, !!q.midia, q.layout, e.mostrarGrafico, e.revelar, e.contagem, q.corretas, e.prova]);
+        if (e.prova && e.prova.versoes) {
+            /* prova com versões: cada aluno tem a sua folha; o telão só mostra a etapa */
+            if (chave !== chaveSlide) {
+                const p = e.prova;
+                $('#t-questao').innerHTML = p.zero
+                    ? `<div class="telao-prova"><span class="telao-prova-etapa">Questão zero</span><h2>Levante o cartão com a letra da <b>sua versão</b></h2><p>Ela está no topo da sua folha.</p>
+                        <div class="telao-versoes">${Object.keys(p.contagemVersoes || {}).map((l) => `<span class="letra letra-${l}">${l}</span>`).join('')}</div></div>`
+                    : `<div class="telao-prova"><span class="telao-prova-etapa">Questão</span><div class="telao-prova-numero">${p.posicao}<small>de ${p.total}</small></div><p>Responda pela sua folha e levante o cartão com a letra escolhida.</p></div>`;
+                chaveSlide = chave;
+            }
+        } else if (chave !== chaveSlide) {
             const video = $('#t-questao .midia-video');
             const mesmaQuestao = chaveSlide && JSON.parse(chaveSlide)[0] === q.id;
             $('#t-questao').innerHTML = Slide.html(q, { mostrarGrafico: e.mostrarGrafico, revelar: e.revelar, contagem: e.contagem || {}, total, tocar: true });

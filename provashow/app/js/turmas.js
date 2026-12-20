@@ -17,7 +17,7 @@
                 <div><h1>${vista.arquivadas ? 'Turmas arquivadas' : 'Turmas'}</h1>
                 <p class="sub">Até 63 alunos por turma, cada um com o seu número de cartão. O mesmo jogo de cartões serve para todas as turmas.</p></div>
                 <div class="botoes">
-                    ${nArquivadas || vista.arquivadas ? `<button class="btn" data-acao="ver-arquivadas">${vista.arquivadas ? '← Turmas ativas' : `🗄 Arquivadas (${nArquivadas})`}</button>` : ''}
+                    ${nArquivadas || vista.arquivadas ? `<button class="btn" data-acao="ver-arquivadas">${vista.arquivadas ? '← Turmas ativas' : `Arquivadas (${nArquivadas})`}</button>` : ''}
                     ${vista.arquivadas ? '' : '<button class="btn btn-principal" data-acao="nova-turma">+ Nova turma</button>'}
                 </div>
             </div>
@@ -64,7 +64,7 @@
                 </div>
                 <div class="botoes">
                     ${fila.length && !t.arquivada ? `<button class="btn btn-verde" data-acao="apresentar-fila" data-conjunto="${fila[0].id}">▶ Apresentar “${esc(fila[0].titulo)}”</button>` : ''}
-                    <a class="btn" href="../cartoes/?turma=${encodeURIComponent(t.id)}" target="_blank" rel="noopener">🖨 Cartões com nomes</a>
+                    <a class="btn" href="../cartoes/?turma=${encodeURIComponent(t.id)}" target="_blank" rel="noopener">${PS.icone('impressora')} Cartões com nomes</a>
                     <button class="btn btn-p btn-icone" data-acao="menu-turma" aria-label="Mais opções da turma">⋯</button>
                 </div>
             </div>
@@ -88,8 +88,8 @@
                 <div class="secao-topo">
                     <p class="sub">Mudar o número de um cartão para um que já é de outro aluno faz os dois trocarem.</p>
                     <div class="botoes">
-                        <button class="btn btn-p" data-acao="links-alunos">📱 Links para responder pelo aparelho</button>
-                        <button class="btn btn-p" data-acao="colar-alunos">📋 Colar lista</button>
+                        <button class="btn btn-p" data-acao="links-alunos">${PS.icone('celular')} Links para responder pelo aparelho</button>
+                        <button class="btn btn-p" data-acao="colar-alunos">${PS.icone('colar')} Colar lista</button>
                         <button class="btn btn-p btn-principal" data-acao="novo-aluno">+ Aluno</button>
                     </div>
                 </div>
@@ -98,8 +98,8 @@
                         <td><input type="number" min="1" max="63" value="${a.cartao}" data-campo="cartao-aluno" aria-label="Cartão de ${esc(a.nome)}"></td>
                         <td><input type="text" value="${esc(a.nome)}" data-campo="nome-aluno" aria-label="Nome do aluno" maxlength="80"></td>
                         <td class="acoes-aluno">
-                            <a class="btn btn-p btn-icone" href="#relatorio-aluno/${t.id}/${a.id}" title="Relatório do aluno">📄</a>
-                            <button class="btn btn-p btn-icone" data-acao="arquivar-aluno" title="Arquivar (sai da chamada, os resultados ficam)">🗄</button>
+                            <a class="btn btn-p btn-icone" href="#relatorio-aluno/${t.id}/${a.id}" title="Relatório do aluno" aria-label="Relatório do aluno">${PS.icone('pessoa')}</a>
+                            <button class="btn btn-p btn-icone" data-acao="arquivar-aluno" title="Arquivar (sai da chamada, os resultados ficam)" aria-label="Arquivar aluno">${PS.icone('pasta')}</button>
                             <button class="btn btn-p btn-icone btn-perigo" data-acao="excluir-aluno" title="Excluir aluno">✕</button>
                         </td></tr>`).join('')}</tbody></table>` : '<p class="vazio">Nenhum aluno. Cole a lista da chamada ou adicione um por um.</p>'}
                 ${arquivados.length ? `<details class="arquivados"><summary>Alunos arquivados (${arquivados.length})</summary>
@@ -110,7 +110,7 @@
             ${vista.aba === 'aulas' ? `<section class="cartao-painel">
                 <div class="lista-itens">${aulas.map((a) => {
                     const s = PS.d.sessoes.filter((x) => x.aulaId === a.id);
-                    return `<a class="linha-item linha-principal" href="#relatorio-aula/${a.id}"><span class="icone-item">📊</span>
+                    return `<a class="linha-item linha-principal" href="#relatorio-aula/${a.id}"><span class="icone-item">${PS.icone('grafico')}</span>
                     <span class="linha-texto"><strong>${esc(a.titulo)}</strong><small>${PS.dataCurta(a.inicio)} às ${PS.horaCurta(a.inicio)} · ${PS.plural(s.length, 'pergunta')}</small></span></a>`;
                 }).join('') || '<p class="vazio">Nenhuma aula dada ainda.</p>'}</div>
                 <a class="btn btn-p" href="#relatorios/${t.id}">Ver o placar da turma →</a>
@@ -154,14 +154,14 @@
         'menu-turma': (e, b) => {
             const t = turmaAtual();
             const itens = [
-                [t.arquivada ? '↺ Desarquivar turma' : '🗄 Arquivar turma (fim do ano)', () => { t.arquivada = !t.arquivada; PS.tocar(t); PS.telas.turma(t.id); }],
+                [t.arquivada ? '↺ Desarquivar turma' : 'Arquivar turma (fim do ano)', () => { t.arquivada = !t.arquivada; PS.tocar(t); PS.telas.turma(t.id); }],
                 ['⧉ Duplicar turma (mesmos alunos)', () => {
                     const n = PS.novaTurma(t.nome + ' (cópia)');
                     n.alunos = PS.alunosAtivos(t).map((a) => ({ id: Dados.novoId(), nome: a.nome, cartao: a.cartao, arquivado: false, chave: Dados.novaChave() }));
                     PS.salvar(); PS.ir('turma/' + n.id);
                 }],
-                ['📊 Placar da turma', () => PS.ir('relatorios/' + t.id)],
-                ['🗑 Excluir turma', () => { Dados.remover(t); PS.salvar(); PS.ir('turmas'); PS.avisar(`Turma “${t.nome}” na lixeira.`, () => { Dados.restaurar(t); PS.salvar(); PS.desenhar(); }); }]
+                ['Placar da turma', () => PS.ir('relatorios/' + t.id)],
+                ['Excluir turma', () => { Dados.remover(t); PS.salvar(); PS.ir('turmas'); PS.avisar(`Turma “${t.nome}” na lixeira.`, () => { Dados.restaurar(t); PS.salvar(); PS.desenhar(); }); }]
             ];
             const m = document.createElement('div');
             m.className = 'menu menu-flutuante';
@@ -225,7 +225,7 @@
             const alunos = PS.alunosAtivos(t).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
             PS.dialogo(`<h2>Responder pelo próprio aparelho</h2>
                 <p class="sub">Para alunos que estão em casa (aula remota ou híbrida) ou que preferem o celular/Chromebook: cada um abre o seu link pessoal uma vez; nas aulas, digita o código que aparece no telão. As respostas entram na mesma pergunta que os cartões lidos na sala. Não pede conta nem senha.</p>
-                <div class="botoes margem"><button type="button" class="btn btn-p" id="copiar-todos">📋 Copiar todos os links</button><button type="button" class="btn btn-p" id="imprimir-links">🖨 Imprimir com QR code</button></div>
+                <div class="botoes margem"><button type="button" class="btn btn-p" id="copiar-todos">${PS.icone('colar')} Copiar todos os links</button><button type="button" class="btn btn-p" id="imprimir-links">${PS.icone('impressora')} Imprimir com QR code</button></div>
                 <div class="lista-links rolar">${alunos.map((a) => `<div><span>${a.cartao}. ${esc(a.nome)}</span><input type="text" readonly value="${esc(PS.linkAluno(a))}" onclick="this.select()"><button type="button" class="btn btn-p" data-chave="${a.id}">Novo link</button></div>`).join('')}</div>`, null, {
                 largo: true, confirmar: 'Fechar', semCancelar: true,
                 aoAbrir: (dlg) => {

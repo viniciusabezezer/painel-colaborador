@@ -374,3 +374,84 @@ test('mídia: link do YouTube, tempos e endereços seguros', () => {
     assert.equal(Midia.html({ tipo: 'imagem', src: 'javascript:alert(1)' }), '');
     assert.ok(Midia.html({ tipo: 'imagem', src: 'data:image/png;base64,AA' }).startsWith('<img'));
 });
+
+/* ===== prova com versões, descritores e ícones ===== */
+const Descritores = require(path.join(js, 'descritores.js'));
+const Icones = require(path.join(js, 'icones.js'));
+
+function conjuntoDeTeste(n) {
+    const c = { id: 'c1', titulo: 'Teste semanal', questoes: [] };
+    for (let i = 0; i < n; i++) c.questoes.push(Dados.novaQuestao({ id: 'q' + i, enunciado: 'Q' + i, corretas: [Dados.LETRAS[i % 4]], descritor: i < 4 ? 'SPAECE-MT:D16' : 'SPAECE-LP:D04' }));
+    return c;
+}
+
+test('gerar 4 versões de 16 questões: mesma questão nunca na mesma posição, A na ordem do conjunto', () => {
+    const c = conjuntoDeTeste(16);
+    c.versoes = Dados.gerarVersoes(c, 4, 'semente-fixa');
+    assert.equal(c.versoes.quantas, 4);
+    assert.deepEqual(c.versoes.ordens.A, c.questoes.map((q) => q.id));
+    assert.ok(Dados.versoesValidas(c));
+    const conf = Dados.conferirVersoes(c);
+    assert.equal(conf.mesmaQuestao, 0);
+    assert.ok(conf.mesmaLetra <= 2, 'quase nenhuma posição com a mesma letra certa: ' + conf.mesmaLetra);
+    for (const nome of ['A', 'B', 'C', 'D']) assert.equal(new Set(c.versoes.ordens[nome]).size, 16, 'cada versão tem todas as questões uma vez');
+    /* mesma semente, mesmas ordens */
+    assert.deepEqual(Dados.gerarVersoes(c, 4, 'semente-fixa').ordens, c.versoes.ordens);
+});
+
+test('versões deixam de valer quando as questões do conjunto mudam', () => {
+    const c = conjuntoDeTeste(6);
+    c.versoes = Dados.gerarVersoes(c, 3);
+    assert.ok(Dados.usaVersoes(c));
+    c.questoes.push(Dados.novaQuestao({ id: 'nova' }));
+    assert.equal(Dados.versoesValidas(c), false);
+    assert.equal(Dados.usaVersoes(c), false);
+    c.questoes.pop();
+    c.versoes.ativo = false;
+    assert.equal(Dados.usaVersoes(c), false, 'desligadas pelo professor');
+});
+
+test('gabarito de cada versão aponta a questão original e a letra certa', () => {
+    const c = conjuntoDeTeste(8);
+    c.versoes = Dados.gerarVersoes(c, 2, 'x');
+    const g = Dados.gabaritoDaVersao(c, 'B');
+    assert.equal(g.length, 8);
+    for (const item of g) {
+        const q = c.questoes[item.numero - 1];
+        assert.equal(item.questaoId, q.id);
+        assert.deepEqual(item.corretas, q.corretas);
+    }
+});
+
+test('acerto por descritor junta perguntas do mesmo descritor e ignora enquete e fora da nota', () => {
+    const sess = (descritor, certa, respostas, extra) => Object.assign({ questao: { opcoes: ['a', 'b', 'c', 'd'], corretas: [certa], tipo: 'avaliada', descritor }, respostas }, extra);
+    const r = Dados.relatorioPorDescritor([
+        sess('SPAECE-MT:D16', 'A', { 1: 'A', 2: 'B' }),
+        sess('SPAECE-MT:D16', 'C', { 1: 'C', 2: 'C' }),
+        sess('SPAECE-LP:D04', 'B', { 1: 'B', 2: 'B' }),
+        sess('SPAECE-LP:D04', 'B', { 1: 'A' }, { ignorada: true }),
+        sess(null, 'A', { 1: 'A' }),
+        Object.assign(sess('SPAECE-LP:D06', 'A', { 1: 'A' }), { questao: { opcoes: ['a', 'b'], corretas: [], tipo: 'enquete', descritor: 'SPAECE-LP:D06' } })
+    ]);
+    assert.deepEqual(r.map((g) => [g.descritor, g.perguntas, g.acertos, g.respostas, g.percentual]), [
+        ['SPAECE-MT:D16', 2, 3, 4, 75],
+        ['SPAECE-LP:D04', 1, 2, 2, 100]
+    ]);
+});
+
+test('descritores do SPAECE com os mesmos ids do Ponta do Lápis', () => {
+    assert.equal(Descritores.LISTA.length, 41);
+    assert.equal(Descritores.rotulo('SPAECE-LP:D04'), 'LP D04');
+    assert.equal(Descritores.rotulo('SPAECE-MT:D78'), 'MT D78');
+    assert.match(Descritores.buscar('SPAECE-MT:D16').texto, /fracionárias e decimais/);
+    assert.equal(Descritores.rotulo('OUTRO:X'), 'OUTRO:X');
+});
+
+test('ícones: todos são SVG de traço, escondidos dos leitores de tela', () => {
+    for (const nome of Icones.nomes) {
+        const s = Icones.svg(nome);
+        assert.match(s, /^<svg class="ic" viewBox="0 0 24 24"/);
+        assert.match(s, /aria-hidden="true"/);
+    }
+    assert.equal(Icones.svg('nao-existe'), '');
+});

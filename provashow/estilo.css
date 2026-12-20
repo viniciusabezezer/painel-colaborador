@@ -184,3 +184,16 @@ code.tex { background: #fdecea; color: var(--perigo); }
     .slide-opcoes { grid-template-columns: 1fr; }
     .slide.layout-esquerda .slide-topo, .slide.layout-direita .slide-topo { flex-direction: column; }
 }
+
+/* ===== Ícones de traço (js/icones.js), no estilo do MaluLinks: a linha
+   pega a cor do texto e a camada .fill dá um fundo suave ===== */
+.ic { width: 1.15em; height: 1.15em; flex: none; vertical-align: -.2em; }
+.ic .fill { fill: currentColor; stroke: none; opacity: .14; }
+.btn .ic { width: 18px; height: 18px; }
+.btn-principal .ic .fill, .btn-verde .ic .fill { opacity: .28; }
+.selo .ic { width: 14px; height: 14px; }
+
+/* listas vazias com a Malu, a mascote da escola */
+.conteudo > .vazio, .lista-itens > .vazio, .grade-cartoes > .vazio {
+    background: url(malu.png) center 4px / 68px no-repeat; padding-top: 84px;
+}

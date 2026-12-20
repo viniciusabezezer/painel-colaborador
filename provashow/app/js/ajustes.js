@@ -25,13 +25,13 @@
             }).join('')}<button class="cartao-painel item-novo" data-acao="nova-turma">+ Nova turma</button></div>
             <div class="duas-colunas">
                 <section><h2 class="titulo-secao">Editados recentemente</h2><div class="lista-itens">${recentes.map((c) => `<a class="linha-item linha-principal" href="#conjunto/${c.id}"><span class="icone-item conjunto-icone">${c.questoes.length}</span><span class="linha-texto"><strong>${esc(c.titulo)}</strong><small>${PS.dataCurta(c.alterado)}</small></span></a>`).join('') || '<p class="vazio">—</p>'}</div></section>
-                <section><h2 class="titulo-secao">Últimas aulas</h2><div class="lista-itens">${aulas.map((a) => `<a class="linha-item linha-principal" href="#relatorio-aula/${a.id}"><span class="icone-item">📊</span><span class="linha-texto"><strong>${esc(a.titulo)}</strong><small>${esc((PS.turma(a.turmaId) || {}).nome || '')} · ${PS.dataCurta(a.inicio)}</small></span></a>`).join('') || '<p class="vazio">Nenhuma aula ainda.</p>'}</div></section>
+                <section><h2 class="titulo-secao">Últimas aulas</h2><div class="lista-itens">${aulas.map((a) => `<a class="linha-item linha-principal" href="#relatorio-aula/${a.id}"><span class="icone-item">${PS.icone('grafico')}</span><span class="linha-texto"><strong>${esc(a.titulo)}</strong><small>${esc((PS.turma(a.turmaId) || {}).nome || '')} · ${PS.dataCurta(a.inicio)}</small></span></a>`).join('') || '<p class="vazio">Nenhuma aula ainda.</p>'}</div></section>
             </div>
             <div class="atalhos-inicio">
-                <a class="cartao-painel" href="../cartoes/" target="_blank" rel="noopener"><span>🖨</span><strong>Imprimir cartões</strong><small>63 cartões, 4 modelos</small></a>
-                <a class="cartao-painel" href="#explorar"><span>🌐</span><strong>Explorar</strong><small>pacotes prontos</small></a>
-                <a class="cartao-painel" href="#mais"><span>☁</span><strong>Nuvem da escola</strong><small>tudo salvo, em qualquer aparelho</small></a>
-                <a class="cartao-painel" href="#mais"><span>📲</span><strong>Instalar no celular</strong><small>usa sem internet</small></a>
+                <a class="cartao-painel" href="../cartoes/" target="_blank" rel="noopener"><span>${PS.icone('impressora')}</span><strong>Imprimir cartões</strong><small>63 cartões, 4 modelos</small></a>
+                <a class="cartao-painel" href="#explorar"><span>${PS.icone('bussola')}</span><strong>Explorar</strong><small>pacotes prontos</small></a>
+                <a class="cartao-painel" href="#mais"><span>${PS.icone('nuvem')}</span><strong>Nuvem da escola</strong><small>tudo salvo, em qualquer aparelho</small></a>
+                <a class="cartao-painel" href="#mais"><span>${PS.icone('celular')}</span><strong>Instalar no celular</strong><small>usa sem internet</small></a>
             </div>`;
     };
     PS.acoes['novo-conjunto-inicio'] = () => { const c = PS.novoConjunto(null); PS.ir('conjunto/' + c.id); };
@@ -49,7 +49,7 @@
             <div class="duas-colunas">
                 ${PS.htmlConta()}
                 <section class="cartao-painel">
-                    <h2>📲 Usar no celular</h2>
+                    <h2>${PS.icone('celular')} Usar no celular</h2>
                     <p class="sub">O ProvaShow inteiro funciona no celular do professor: crie perguntas, abra a aula ao vivo e leia os cartões com a câmera do próprio aparelho. O telão (no computador do projetor) recebe tudo pelo código da aula.</p>
                     ${instalado ? '<p class="selo selo-verde">✓ Instalado neste aparelho</p>' :
                         ios ? '<p>No iPhone/iPad: toque em <strong>Compartilhar</strong> (□↑) e depois em <strong>Adicionar à Tela de Início</strong>.</p>' :
@@ -59,7 +59,7 @@
                     <p class="sub">Com login, os mesmos dados aparecem em qualquer aparelho em que você entrar: é só entrar com a sua conta.</p>
                 </section>
                 <section class="cartao-painel">
-                    <h2>⚙ Padrões da aula</h2>
+                    <h2>${PS.icone('ajustes')} Padrões da aula</h2>
                     <label for="cfg-lista">Lista de alunos no telão</label>
                     <select id="cfg-lista"><option value="leitura">Só durante a leitura</option><option value="sempre">Sempre</option><option value="nunca">Nunca</option></select>
                     <label class="interruptor"><input type="checkbox" id="cfg-esconder" ${cfg.telao.esconderRespostas ? 'checked' : ''}> Esconder respostas individuais no telão</label>
@@ -69,7 +69,7 @@
                     <label class="interruptor"><input type="checkbox" id="cfg-som" ${cfg.leitura.som ? 'checked' : ''}> Bipe a cada cartão lido</label>
                 </section>
                 <section class="cartao-painel">
-                    <h2>💾 Cópia de segurança</h2>
+                    <h2>${PS.icone('baixar')} Cópia de segurança</h2>
                     <p class="sub">Tudo fica guardado na nuvem da escola (e uma cópia neste aparelho, para funcionar sem internet). Os relatórios nunca são apagados de verdade: há histórico de cada mudança. Se quiser, baixe também uma cópia para guardar.</p>
                     <div class="botoes"><button class="btn" data-acao="exportar-backup">⬇ Baixar cópia</button><button class="btn" data-acao="importar-backup">⬆ Restaurar cópia</button></div>
                     <p class="sub" id="uso-armazenamento"></p>
