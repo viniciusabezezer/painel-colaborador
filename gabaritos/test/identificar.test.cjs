@@ -397,3 +397,49 @@ test('o leitor embutido lê o QR real da prova (o do iPhone, sem BarcodeDetector
         assert.equal(qr.matricula, '20260007');
     });
 });
+
+/* ===== prova avulsa: folha sem QR, aluno escolhido à mão ===== */
+
+const PROVA_CHAVE = { id: 'a1b2c3d4-0000-4000-8000-000000000000', ano: '2026', bimestre: '4', componente: 'LIN', serie: '1' };
+
+test('prova avulsa vira um QR que o leitor aceita, da prova aberta e marcado como avulsa', () => {
+    const r = Id.qrAvulso({ prova: PROVA_CHAVE, turma: '1º A', lista: '7', nome: 'Ana Fictícia' });
+    assert.equal(r.ok, true);
+    const qr = Qr.ler(r.texto);
+    assert.equal(qr.turma, '1º A');
+    assert.equal(parseInt(qr.numero, 10), 7);
+    assert.equal(qr.nome, 'ANA FICTÍCIA');
+    assert.equal(qr.chave, 'A1B2C3D4');
+    assert.equal(Id.ehAvulsa(qr), true);
+    assert.deepEqual(Id.conferirProva(qr, PROVA_CHAVE), { ok: true });
+    const quem = Id.resolver({ qr, alunos: ALUNOS, exigirChave: true });
+    assert.equal(quem.aluno.id, 'a7');
+    assert.equal(quem.revisar, false);
+});
+
+test('prova avulsa de uma prova não serve para outra prova', () => {
+    const r = Id.qrAvulso({ prova: PROVA_CHAVE, turma: '1º A', lista: 7, nome: 'Ana Ficticia' });
+    const outra = Object.assign({}, PROVA_CHAVE, { id: 'ffffffff-0000-4000-8000-000000000000' });
+    assert.equal(Id.conferirProva(Qr.ler(r.texto), outra).ok, false);
+});
+
+test('prova avulsa exige turma, número e nome', () => {
+    assert.equal(Id.qrAvulso({ prova: PROVA_CHAVE, turma: '', lista: 7, nome: 'Ana' }).ok, false);
+    assert.equal(Id.qrAvulso({ prova: PROVA_CHAVE, turma: '1º A', lista: '', nome: 'Ana' }).ok, false);
+    assert.equal(Id.qrAvulso({ prova: PROVA_CHAVE, turma: '1º A', lista: 120, nome: 'Ana' }).ok, false);
+    assert.equal(Id.qrAvulso({ prova: PROVA_CHAVE, turma: '1º A', lista: 7, nome: ' ' }).ok, false);
+});
+
+test('a barra no nome não quebra o QR da prova avulsa', () => {
+    const r = Id.qrAvulso({ prova: PROVA_CHAVE, turma: '1º A', lista: 7, nome: 'Ana | Fictícia' });
+    const qr = Qr.ler(r.texto);
+    assert.equal(qr.nome, 'ANA FICTÍCIA');
+    assert.equal(qr.chave, 'A1B2C3D4');
+});
+
+test('QR de verdade não é avulsa; leitura gravada com a cópia AVULSA: é', () => {
+    assert.equal(Id.ehAvulsa(Qr.ler(A7)), false);
+    assert.equal(Id.ehAvulsa({ copiaId: 'AVULSA:1º A-07' }), true);
+    assert.equal(Id.ehAvulsa({ copiaId: '1º A-07' }), false);
+    assert.equal(Id.ehAvulsa(null), false);
+});

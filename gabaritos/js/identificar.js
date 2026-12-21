@@ -255,7 +255,47 @@
         };
     }
 
+    /* Prova avulsa: folha sem QR (cópia sem código, usada por engano).
+       Quem corrige escolhe turma, número e nome, e o leitor monta um QR
+       "de mentira" com a chave da prova aberta. O sétimo pedaço do código é
+       AVULSA: é assim que a leitura fica marcada para sempre como identificada
+       à mão (no banco, a cópia ganha o prefixo AVULSA:). */
+    var MARCA_AVULSA = 'AVULSA';
+    var PREFIXO_COPIA_AVULSA = 'AVULSA:';
+
+    function limparCampo(valor) {
+        return String(valor == null ? '' : valor).replace(/[|\r\n]+/g, ' ').replace(/\s+/g, ' ').trim();
+    }
+
+    /* entrada: { prova, turma, lista, nome } → { ok, texto } ou { ok: false, motivo } */
+    function qrAvulso(entrada) {
+        var prova = entrada.prova || {};
+        var turma = limparCampo(entrada.turma);
+        var curta = Qr.turmaCurta(turma);
+        var lista = parseInt(entrada.lista, 10);
+        var nome = limparCampo(entrada.nome).toUpperCase();
+        if (!/^[123][A-F]$/.test(curta)) return { ok: false, motivo: 'Escolha a turma.' };
+        if (!(lista >= 1 && lista <= 99)) return { ok: false, motivo: 'Escreva o número da lista (1 a 99).' };
+        if (nome.replace(/[^A-ZÀ-Ý]/g, '').length < 3) return { ok: false, motivo: 'Escreva o nome do aluno.' };
+        var bim = digitos(prova.bimestre) || '0';
+        var codigo = ['MLS', String(prova.ano || '0000'), 'B' + bim, curta, String(lista).padStart(3, '0'),
+            String(prova.componente || 'X').toUpperCase(), MARCA_AVULSA].join('-');
+        var chave = prova.chave || chaveDaProva(prova.id);
+        var texto = ['MLSPROVA1', codigo, turma, String(lista), nome, 'PROVA AVULSA', '', chave].join('|');
+        return { ok: true, texto: texto };
+    }
+
+    /* A folha (QR lido) ou a leitura gravada é de prova avulsa? */
+    function ehAvulsa(x) {
+        if (!x) return false;
+        if (x.codigo) return String(x.codigo).toUpperCase().split('-')[6] === MARCA_AVULSA;
+        return String(x.copiaId || '').indexOf(PREFIXO_COPIA_AVULSA) === 0;
+    }
+
     var api = {
+        PREFIXO_COPIA_AVULSA: PREFIXO_COPIA_AVULSA,
+        qrAvulso: qrAvulso,
+        ehAvulsa: ehAvulsa,
         VALIDADE_QR_MS: VALIDADE_QR_MS,
         provaDoQr: provaDoQr,
         chaveDaProva: chaveDaProva,
