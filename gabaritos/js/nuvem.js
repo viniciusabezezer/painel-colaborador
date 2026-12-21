@@ -48,6 +48,21 @@
         return d.correta || null;
     }
 
+    /* O banco entrega no máximo 1000 linhas por pedido. Pede página a página,
+       em ordem de id, até vir uma página incompleta. montar() devolve a
+       consulta pronta, sem range. */
+    const PAGINA = 1000;
+    async function todasAsLinhas(montar) {
+        let tudo = [];
+        for (let de = 0; ; de += PAGINA) {
+            const r = await montar().order('id', { ascending: true }).range(de, de + PAGINA - 1);
+            if (r.error) return { data: null, error: r.error };
+            const linhas = r.data || [];
+            tudo = tudo.concat(linhas);
+            if (linhas.length < PAGINA) return { data: tudo, error: null };
+        }
+    }
+
     async function provasTravadas() {
         const c = obter();
         const { data: provas, error } = await c.from('montador_provas')
@@ -56,15 +71,16 @@
         if (error) throw new Error(error.message);
         const ids = (provas || []).map(function (p) { return p.id; });
         if (!ids.length) return [];
-        const secoes = await c.from('montador_secoes').select('id,prova_id,ordem,titulo,responsavel').in('prova_id', ids);
-        const questoes = await c.from('montador_questoes').select('id,prova_id,secao_id,ordem,dados').in('prova_id', ids);
+        /* Pedidos independentes vão juntos. As leituras não vêm aqui: o app as
+           pede uma vez só, com todasAsLinhas. */
+        const [secoes, questoes, tabelaCopias, prazos] = await Promise.all([
+            todasAsLinhas(function () { return c.from('montador_secoes').select('id,prova_id,ordem,titulo,responsavel').in('prova_id', ids); }),
+            todasAsLinhas(function () { return c.from('montador_questoes').select('id,prova_id,secao_id,ordem,dados').in('prova_id', ids); }),
+            todasAsLinhas(function () { return c.from('corretor_copias').select('*').in('prova_id', ids); }),
+            c.from('corretor_prazos').select('ano,bimestre,prazo')
+        ]);
         let copias = [];
-        let leituras = [];
-        const tabelaCopias = await c.from('corretor_copias').select('*').in('prova_id', ids);
         if (!tabelaCopias.error) copias = tabelaCopias.data || [];
-        const tabelaLeituras = await c.from('corretor_leituras').select('*').in('prova_id', ids);
-        if (!tabelaLeituras.error) leituras = tabelaLeituras.data || [];
-        const prazos = await c.from('corretor_prazos').select('ano,bimestre,prazo');
         const mapaPrazo = {};
         if (!prazos.error) (prazos.data || []).forEach(function (p) { mapaPrazo[p.ano + '|' + p.bimestre] = p.prazo; });
 
@@ -259,6 +275,7 @@
         apagarFoto: apagarFoto,
         limparFotosVencidas: limparFotosVencidas,
         enviosDasProvas: enviosDasProvas,
+        todasAsLinhas: todasAsLinhas,
         enviarPresente: enviarPresente,
         chamarPresente: chamarPresente
     };
