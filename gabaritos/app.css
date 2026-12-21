@@ -441,3 +441,44 @@ html.alto-contraste .cartao, html.alto-contraste .nav, html.alto-contraste .topo
 .ja-lida-nota { margin: 6px 0 0; font-size: 1.1rem; font-weight: 700; background: rgba(0,0,0,.22); padding: 8px 14px; border-radius: 12px; }
 .conferir-cam.ja-lida .btn:not(.primario) { background: rgba(255,255,255,.92); color: #6b3300; border-color: #fff; }
 .conferir-cam.ja-lida .btn.primario { background: #fff; color: #c25e00; border-color: #fff; }
+
+/* ---------- acompanhamento das correções ---------- */
+.acomp-filtros { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.acomp-filtros label { flex: 1 1 180px; }
+.grupo-abas { display: inline-flex; border: 2px solid var(--borda); border-radius: 12px; overflow: hidden; flex: none; }
+.aba-btn { font: inherit; font-weight: 600; min-height: 44px; padding: 0 14px; border: 0; background: #fff; color: var(--suave); cursor: pointer; }
+.aba-btn + .aba-btn { border-left: 2px solid var(--borda); }
+.aba-btn[aria-pressed="true"] { background: var(--verde); color: #fff; }
+.marca { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+.marca.ok, .seg.ok { background: var(--verde); }
+.marca.rev, .seg.rev { background: var(--laranja); }
+.marca.falta, .seg.falta { background: #dfe7e2; }
+.legenda-acomp { display: flex; gap: 14px; flex-wrap: wrap; font-size: .8rem; color: var(--suave); margin: 8px 0 4px; }
+.acomp-barras { display: grid; gap: 10px; margin-top: 8px; }
+.acomp-linha { display: grid; grid-template-columns: minmax(64px, 9rem) 1fr auto; gap: 10px; align-items: center; font-size: .85rem; }
+.acomp-rot { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.acomp-trilho { display: flex; height: 22px; border-radius: 4px; overflow: hidden; background: #f0f4f1; }
+.seg { display: block; height: 100%; transition: width .6s ease; }
+.seg + .seg { border-left: 2px solid #fff; }
+.acomp-num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; min-width: 6.5rem; }
+.acomp-rev { color: var(--laranja-tx); font-size: .75rem; font-weight: 600; }
+.ao-vivo { font-size: .75rem; color: var(--suave); display: inline-flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; }
+.ao-vivo i { width: 8px; height: 8px; border-radius: 50%; background: var(--verde); animation: pulso-vivo 2s ease-in-out infinite; }
+@keyframes pulso-vivo { 0%, 100% { opacity: 1; } 50% { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { .ao-vivo i { animation: none; } .seg { transition: none; } }
+.acomp-calor-rolar { overflow-x: auto; -webkit-overflow-scrolling: touch; margin-top: 8px; }
+.acomp-calor { border-collapse: separate; border-spacing: 3px; width: 100%; font-size: .8rem; }
+.acomp-calor th { font-weight: 700; color: var(--verde-esc); padding: 4px 6px; text-align: center; }
+.acomp-calor th[scope="row"] { text-align: left; white-space: nowrap; }
+.acomp-calor td { position: relative; text-align: center; padding: 6px 4px; border-radius: 6px; min-width: 58px; line-height: 1.2;
+  background: color-mix(in srgb, var(--verde) var(--p, 0%), #eef3ef); color: var(--texto); font-variant-numeric: tabular-nums; }
+.acomp-calor td.escuro { color: #fff; }
+.acomp-calor td.vazio { background: transparent; color: var(--suave); }
+.acomp-calor small { font-size: .7rem; opacity: .85; }
+.ponto-rev { position: absolute; top: -4px; right: -4px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px; background: var(--laranja); color: #fff; font-size: .65rem; font-weight: 700; line-height: 18px; border: 2px solid #fff; }
+.legenda-areas { font-size: .75rem; margin-top: 6px; }
+.tabela-simples { border-collapse: collapse; width: 100%; font-size: .82rem; font-variant-numeric: tabular-nums; }
+.tabela-simples th, .tabela-simples td { padding: 6px 8px; border-bottom: 1px solid var(--borda); text-align: right; }
+.tabela-simples th[scope="row"], .tabela-simples tr:first-child th:first-child { text-align: left; }
+details.cartao summary { cursor: pointer; font-weight: 600; color: var(--verde); min-height: 32px; }
+@media (max-width: 480px) { .acomp-linha { grid-template-columns: 5.4rem 1fr auto; gap: 8px; } .acomp-num { min-width: 5.2rem; } }

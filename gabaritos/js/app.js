@@ -167,7 +167,7 @@
             ['ajustes', 'ajustes', 'Ajustes']
         ];
         navEl.innerHTML = itens.map(function (it) {
-            var atual = (nome === it[0] || (it[0] === 'resultados' && (nome === 'aluno' || nome === 'itens' || nome === 'exportar' || nome === 'turmas' || nome === 'series'))) ? ' aria-current="page"' : '';
+            var atual = (nome === it[0] || (it[0] === 'resultados' && (nome === 'aluno' || nome === 'itens' || nome === 'exportar' || nome === 'turmas' || nome === 'series' || nome === 'acompanhar'))) ? ' aria-current="page"' : '';
             var badge = it[0] === 'revisar' && rev ? '<span class="badge">' + rev + '</span>' : '';
             return '<a href="#/' + it[0] + '"' + atual + '>' + ic(it[1], 22) + badge + it[2] + '</a>';
         }).join('');
@@ -227,6 +227,7 @@
                 '<a class="btn primario grande" href="#/prova" data-prova="' + esc(p ? p.id : '') + '">' + ic('camera') + ' Corrigir cartões</a>' +
                 '<h2>Suas provas</h2><div class="grade c2">' + (cards || '<p class="suave">Nenhuma prova travada para você.</p>') + '</div>' +
                 '<h2>Atalhos</h2><div class="atalhos">' +
+                '<a class="btn" href="#/acompanhar">' + ic('grafico', 20) + ' Acompanhar correções</a>' +
                 '<a class="btn" href="#/enviar">' + ic('enviar', 20) + ' Enviar fotos</a>' +
                 '<a class="btn" href="#/exportar">' + ic('baixar', 20) + ' Exportar CSV</a>' +
                 (p && podeEnviarPresente(p) ? '<a class="btn" href="#/presente">' + ic('enviar', 20) + ' Notas no Malu Presente</a>' : '') +
@@ -1406,7 +1407,7 @@
     };
 
     function abasResultados(atual) {
-        return '<div class="abas">' + [['resultados', 'Alunos'], ['turmas', 'Turmas'], ['series', 'Séries'], ['itens', 'Itens'], ['exportar', 'Exportar']].map(function (a) {
+        return '<div class="abas">' + [['resultados', 'Alunos'], ['turmas', 'Turmas'], ['series', 'Séries'], ['acompanhar', 'Andamento'], ['itens', 'Itens'], ['exportar', 'Exportar']].map(function (a) {
             return '<a href="#/' + a[0] + '"' + (a[0] === atual ? ' aria-current="page"' : '') + '>' + a[1] + '</a>';
         }).join('') + '</div>';
     }
@@ -1466,6 +1467,183 @@
     }
     telas.turmas = function () { return telaGrupos('turmas'); };
     telas.series = function () { return telaGrupos('series'); };
+
+    /* ---------- acompanhamento ao vivo ---------- */
+
+    var ACOMP_MS = 20000;
+
+    function acomp() {
+        st.acomp = st.acomp || { periodo: '', dim: 'turma', area: '', tamanhos: {}, leituras: null, envios: null, atualizadoEm: null, fonteTotal: '' };
+        return st.acomp;
+    }
+
+    /* O tamanho de cada turma: lista oficial do Presente; na demonstração,
+       as cópias de cada prova. Só os números ficam guardados, não os nomes. */
+    async function tamanhosDoAno(ano) {
+        var a = acomp();
+        if (a.tamanhos[ano]) return a.tamanhos[ano];
+        if (st.modo !== 'conta' || !globalThis.MaluListas || !MaluListas.podePedir(st.perfil)) return null;
+        try {
+            var resp = await MaluNuvem.chamarPresente({ acao: 'listas', ano: String(ano || '') });
+            var t = MaluAcompanhar.tamanhosDaLista(resp);
+            if (Object.keys(t).length) a.tamanhos[ano] = t;
+            return a.tamanhos[ano] || null;
+        } catch (e) { return null; }
+    }
+
+    async function atualizarAcomp() {
+        var a = acomp();
+        if (st.modo === 'conta' && MaluNuvem.obter()) {
+            var ids = st.provas.map(function (p) { return p.id; });
+            if (ids.length) {
+                var resp = await MaluNuvem.obter().from('corretor_leituras')
+                    .select('id,prova_id,copia_id,turma,sala,lista,alertas,status_codigo,lido_em,nome_lista')
+                    .in('prova_id', ids);
+                if (!resp.error) a.leituras = (resp.data || []).map(MaluNuvem.linhaParaLeitura);
+                a.envios = await MaluNuvem.enviosDasProvas(ids);
+            }
+        }
+        a.atualizadoEm = new Date();
+    }
+
+    function segmentosBarra(g) {
+        var total = g.semTotal && !g.esperado ? g.lidas : g.total;
+        var pc = function (n) { return total ? (n / total * 100) : 0; };
+        var partes = [
+            ['ok', g.corrigidas, 'corrigidas'],
+            ['rev', g.revisao, 'em revisão'],
+            ['falta', g.faltam, 'faltam']
+        ].filter(function (s) { return s[1] > 0; });
+        return partes.map(function (s) {
+            return '<i class="seg ' + s[0] + '" style="width:' + pc(s[1]).toFixed(2) + '%" title="' + esc(g.rotulo) + ': ' + s[1] + ' ' + s[2] + '"></i>';
+        }).join('');
+    }
+
+    function graficoBarras(grupos) {
+        if (!grupos.length) return '<p class="suave">Nenhuma turma nesta seleção.</p>';
+        return '<div class="acomp-barras" role="list">' + grupos.map(function (g) {
+            var desc = g.corrigidas + ' corrigidas, ' + g.revisao + ' em revisão' + (g.semTotal ? ', total da turma desconhecido' : ', ' + g.faltam + ' faltam');
+            var direita = g.semTotal && !g.esperado ? g.lidas + ' lidas' : g.corrigidas + '/' + g.total + ' · <b>' + g.pct + '%</b>';
+            return '<div class="acomp-linha" role="listitem" aria-label="' + esc(g.rotulo + ': ' + desc) + '">' +
+                '<span class="acomp-rot">' + esc(g.rotulo) + '</span>' +
+                '<span class="acomp-trilho">' + segmentosBarra(g) + '</span>' +
+                '<span class="acomp-num">' + direita + (g.revisao ? '<br><span class="acomp-rev">' + g.revisao + ' em revisão</span>' : '') + '</span></div>';
+        }).join('') + '</div>';
+    }
+
+    function mapaCalor(cs) {
+        var g = MaluAcompanhar.grade(cs);
+        if (!g.linhas.length || g.areas.length < 2) return '';
+        var cab = '<tr><th scope="col">Turma</th>' + g.areas.map(function (a) { return '<th scope="col">' + esc(a.chave) + '</th>'; }).join('') + '</tr>';
+        var corpo = g.linhas.map(function (l) {
+            return '<tr><th scope="row">' + esc(l.rotulo) + '</th>' + l.celulas.map(function (c, i) {
+                if (!c) return '<td class="vazio" title="Sem prova desta área para a turma">—</td>';
+                var pct = MaluAcompanhar.pctCelula(c);
+                var desconhecido = c.esperado == null;
+                var tom = desconhecido ? 0 : Math.max(6, pct);
+                var titulo = l.rotulo + ' · ' + g.areas[i].rotulo + ': ' + c.corrigidas + ' corrigidas, ' + c.revisao + ' em revisão' + (desconhecido ? '' : ', ' + c.faltam + ' faltam');
+                return '<td style="--p:' + tom + '%" class="' + (pct >= 60 && !desconhecido ? 'escuro' : '') + '" title="' + esc(titulo) + '">' +
+                    (desconhecido ? c.lidas + ' lidas' : '<b>' + pct + '%</b><br><small>' + c.corrigidas + '/' + (c.lidas + c.faltam) + '</small>') +
+                    (c.revisao ? '<span class="ponto-rev" aria-label="' + c.revisao + ' em revisão">' + c.revisao + '</span>' : '') + '</td>';
+            }).join('') + '</tr>';
+        }).join('');
+        return '<section class="cartao"><h2>Turma × área</h2><p class="suave">Parte de cada turma já corrigida em cada área. Mais escuro, mais perto do fim. O número laranja é o que está em revisão.</p>' +
+            '<div class="acomp-calor-rolar"><table class="acomp-calor">' + cab + corpo + '</table></div>' +
+            '<p class="suave legenda-areas">' + g.areas.map(function (a) { return '<b>' + esc(a.chave) + '</b> ' + esc(a.rotulo); }).join(' · ') + '</p></section>';
+    }
+
+    function tabelaAcomp(grupos, nomeDim) {
+        return '<details class="cartao"><summary>Ver como tabela</summary><div class="acomp-calor-rolar"><table class="tabela-simples">' +
+            '<tr><th scope="col">' + nomeDim + '</th><th scope="col">Corrigidas</th><th scope="col">Em revisão</th><th scope="col">Faltam</th><th scope="col">Total</th><th scope="col">Concluído</th></tr>' +
+            grupos.map(function (g) {
+                return '<tr><th scope="row">' + esc(g.rotulo) + '</th><td>' + g.corrigidas + '</td><td>' + g.revisao + '</td><td>' + (g.semTotal ? '?' : g.faltam) + '</td><td>' + (g.semTotal ? '?' : g.total) + '</td><td>' + (g.semTotal ? '—' : g.pct + '%') + '</td></tr>';
+            }).join('') + '</table></div></details>';
+    }
+
+    function corpoAcomp() {
+        var a = acomp();
+        var ps = MaluAcompanhar.periodos(st.provas);
+        if (!a.periodo || !ps.some(function (x) { return x.chave === a.periodo; })) a.periodo = ps[0] ? ps[0].chave : '';
+        var ano = a.periodo.split('|')[0];
+        var cs = MaluAcompanhar.celulas({
+            provas: st.provas,
+            leituras: a.leituras || st.leituras,
+            envios: a.envios || st.envios,
+            tamanhos: a.tamanhos[ano] || {},
+            periodo: a.periodo
+        });
+        var areasDisp = MaluAcompanhar.agrupar(cs, 'area');
+        if (a.area && !areasDisp.some(function (g) { return g.chave === a.area; })) a.area = '';
+        var filtradas = cs.filter(function (c) { return !a.area || c.area === a.area; });
+        var r = MaluAcompanhar.resumo(filtradas);
+        var grupos = MaluAcompanhar.agrupar(filtradas, a.dim);
+        var nomeDim = { turma: 'Turma', serie: 'Série', area: 'Área' }[a.dim];
+        var fonte = a.tamanhos[ano] ? 'O total de cada turma vem da lista oficial do Malu Presente.'
+            : (st.modo === 'demo' ? 'Na demonstração, o total de cada turma é o número de cópias da prova.'
+                : 'Sem a lista oficial, vale o número de cópias impressas. Onde não há nenhum dos dois, conta só o que já foi lido.');
+        var hora = a.atualizadoEm ? a.atualizadoEm.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '—';
+        var totalTxt = r.semTotal && !r.esperado ? '—' : (r.total ? r.pct + '%' : '0%');
+        return '<div class="cartao numeros acomp-kpi">' +
+            '<span>Concluído <b>' + totalTxt + '</b></span>' +
+            '<span><i class="marca ok"></i>Corrigidas <b>' + r.corrigidas + '</b></span>' +
+            '<span><i class="marca rev"></i>Em revisão <b>' + r.revisao + '</b></span>' +
+            '<span><i class="marca falta"></i>Faltam <b>' + (r.semTotal && !r.esperado ? '?' : r.faltam) + '</b></span></div>' +
+            '<section class="cartao"><div class="linha entre"><h2>Por ' + nomeDim.toLowerCase() + (a.area ? ' · ' + esc(MaluAcompanhar.AREAS[a.area] || a.area) : '') + '</h2>' +
+            '<span class="ao-vivo" title="Atualiza sozinho a cada 20 segundos"><i></i>ao vivo · ' + hora + '</span></div>' +
+            '<div class="legenda-acomp" aria-hidden="true"><span><i class="marca ok"></i>Corrigidas</span><span><i class="marca rev"></i>Em revisão</span><span><i class="marca falta"></i>Faltam</span></div>' +
+            graficoBarras(grupos) + '</section>' +
+            (a.area ? '' : mapaCalor(cs)) +
+            tabelaAcomp(grupos, nomeDim) +
+            '<p class="suave">"Corrigida" é a folha lida sem dúvida. "Em revisão" é a folha lida que ainda precisa de alguém olhar na aba Revisar. ' + fonte + '</p>';
+    }
+
+    telas.acompanhar = function () {
+        var a = acomp();
+        var ps = MaluAcompanhar.periodos(st.provas);
+        if (!a.periodo || !ps.some(function (x) { return x.chave === a.periodo; })) a.periodo = ps[0] ? ps[0].chave : '';
+        if (!ps.length) return { html: '<div class="pilha">' + topo('Acompanhar correções', '', '#/inicio') + '<p class="suave">Nenhuma prova travada.</p></div>' };
+        var areas = MaluAcompanhar.agrupar(MaluAcompanhar.celulas({ provas: st.provas, leituras: [], tamanhos: {}, periodo: a.periodo }), 'area');
+        var opPer = ps.map(function (x) { return '<option value="' + esc(x.chave) + '"' + (x.chave === a.periodo ? ' selected' : '') + '>' + esc(x.rotulo) + '</option>'; }).join('');
+        var opArea = '<option value="">Todas as áreas</option>' + areas.map(function (g) {
+            return '<option value="' + esc(g.chave) + '"' + (g.chave === a.area ? ' selected' : '') + '>' + esc(g.rotulo) + '</option>';
+        }).join('');
+        var abas = [['turma', 'Turma'], ['serie', 'Série'], ['area', 'Área']].map(function (d) {
+            return '<button type="button" class="aba-btn" data-dim="' + d[0] + '"' + (a.dim === d[0] ? ' aria-pressed="true"' : ' aria-pressed="false"') + '>' + d[1] + '</button>';
+        }).join('');
+        return {
+            html: '<div class="pilha">' + topo('Acompanhar correções', 'Quanto de cada turma, série e área já foi corrigido', '#/inicio') +
+                abasResultados('acompanhar') +
+                '<div class="acomp-filtros"><label><span class="so-leitor">Bimestre</span><select class="campo" id="acomp-periodo">' + opPer + '</select></label>' +
+                '<label><span class="so-leitor">Área</span><select class="campo" id="acomp-area">' + opArea + '</select></label>' +
+                '<div class="grupo-abas" role="group" aria-label="Agrupar por">' + abas + '</div></div>' +
+                '<div id="acomp-corpo" aria-live="off">' + corpoAcomp() + '</div></div>',
+            montar: function (el) {
+                var corpo = el.querySelector('#acomp-corpo');
+                function redesenhar() { if (document.body.contains(corpo)) corpo.innerHTML = corpoAcomp(); }
+                async function puxar() {
+                    var ano = a.periodo.split('|')[0];
+                    await Promise.all([atualizarAcomp(), tamanhosDoAno(ano)]).catch(function () {});
+                    redesenhar();
+                }
+                el.querySelector('#acomp-periodo').onchange = function (e) { a.periodo = e.target.value; a.area = ''; rotear(); };
+                el.querySelector('#acomp-area').onchange = function (e) { a.area = e.target.value; redesenhar(); };
+                el.querySelectorAll('[data-dim]').forEach(function (b) {
+                    b.onclick = function () {
+                        a.dim = b.getAttribute('data-dim');
+                        el.querySelectorAll('[data-dim]').forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); });
+                        redesenhar();
+                    };
+                });
+                clearInterval(telas.acompanhar.relogio);
+                puxar();
+                telas.acompanhar.relogio = setInterval(function () {
+                    if (!document.body.contains(corpo)) { clearInterval(telas.acompanhar.relogio); return; }
+                    if (document.hidden) return;
+                    puxar();
+                }, ACOMP_MS);
+            }
+        };
+    };
 
     telas.aluno = function () {
         var id = decodeURIComponent(((st.consulta || '').split('id=')[1] || '').split('&')[0]);
