@@ -312,6 +312,7 @@
                 '<div class="camera" id="camera"><video id="video" playsinline autoplay muted></video><div class="moldura"><i class="canto tl"></i><i class="canto tr"></i><i class="canto bl"></i><i class="canto br"></i></div><div class="dica"><span id="dica-cam">1º passo: aponte a câmera para o QR da prova.</span></div><div class="flash" id="flash"></div></div>' +
                 '<p class="suave" id="qr-lido">Em cada folha: 1º o QR da prova, 2º o gabarito.</p>' +
                 '<label class="suave">Sem leitura do QR? Cole o texto dele aqui <input class="campo" id="colar-qr" placeholder="MLSPROVA1|… ou o código antigo, com o nome na linha de baixo" autocomplete="off"></label>' +
+                painelAvulsa(p) +
                 '<div class="camera-barra"><button class="btn" type="button" id="parar">' + ic('pausa', 20) + ' Parar</button><a class="btn" href="#/enviar">' + ic('enviar', 20) + ' Enviar fotos</a></div>' +
                 '<p class="suave" id="cam-erro" hidden></p><ul class="fila-lidos" id="fila-cam"></ul></div>',
             montar: function (el) {
@@ -323,6 +324,42 @@
             desmontar: pararCamera
         };
     };
+
+    /* Prova avulsa: folha sem QR. Quem corrige escolhe o aluno e a câmera
+       segue para o gabarito, como se o QR tivesse sido lido. */
+    function turmasDaProva(p) {
+        var vistas = {};
+        var nomes = [];
+        (p.alunos || []).concat(leiturasDa(p.id)).forEach(function (a) {
+            var c = MaluQrProva.turmaCurta(a.turma);
+            if (!a.turma || vistas[c] || !/^[123][A-F]$/.test(c)) return;
+            vistas[c] = true;
+            nomes.push(a.turma);
+        });
+        return nomes.sort(function (a, b) { return MaluQrProva.turmaCurta(a).localeCompare(MaluQrProva.turmaCurta(b)); });
+    }
+    function painelAvulsa(p) {
+        var turmas = turmasDaProva(p);
+        var opcoes = turmas.length ? turmas : ['1º A', '1º B', '1º C', '1º D', '1º E', '1º F', '2º A', '2º B', '2º C', '2º D', '2º E', '2º F', '3º A', '3º B', '3º C', '3º D', '3º E', '3º F'];
+        return '<details class="cartao avulsa" id="avulsa"><summary><strong>Prova avulsa, sem QR</strong></summary>' +
+            '<p class="suave">Para a folha que não tem o QR da prova. Escolha quem é o aluno, confira e depois aponte a câmera para o gabarito. ' +
+            'A leitura fica marcada como avulsa, com o seu nome e a foto do cartão.</p>' +
+            '<label class="rotulo" for="avulsa-turma">Turma</label><select class="campo" id="avulsa-turma"><option value="">Escolha…</option>' +
+            opcoes.map(function (t) { return '<option>' + esc(t) + '</option>'; }).join('') + '</select>' +
+            '<label class="rotulo" for="avulsa-lista">Nº da lista</label><input class="campo" id="avulsa-lista" inputmode="numeric" maxlength="2" autocomplete="off">' +
+            '<label class="rotulo" for="avulsa-nome">Nome do aluno</label><input class="campo" id="avulsa-nome" autocomplete="off" spellcheck="false">' +
+            '<p class="suave" id="avulsa-msg"></p>' +
+            '<div class="linha"><button class="btn primario" type="button" id="avulsa-usar">Usar nesta folha</button>' +
+            '<button class="btn" type="button" id="avulsa-cancelar" hidden>Cancelar</button></div></details>';
+    }
+    /* O nome que a lista desta prova dá para turma e número (só se for nome de verdade). */
+    function nomeNaLista(p, turma, lista) {
+        var a = (p.alunos || []).filter(function (x) {
+            return MaluQrProva.turmaCurta(x.turma) === MaluQrProva.turmaCurta(turma) && Number(x.lista) === Number(lista);
+        })[0];
+        if (!a) return null;
+        return { existe: true, nome: /^Lista \d+$/.test(a.nome || '') ? '' : a.nome };
+    }
 
     /* Bipes do leitor. O navegador só toca som depois de um toque na tela, então o
        som é preparado no primeiro toque. Sem suporte a áudio, segue sem som. */
@@ -630,6 +667,53 @@
         var substituir = '';      /* QR da folha cuja leitura gravada o corretor quer trocar */
         var avisoRepetido = '';   /* QR cujo aviso de "já lida" está valendo enquanto ele estiver no quadro */
         var qrVistoEm = 0;
+        var qrAvulsoTexto = '';   /* a prova avulsa escolhida no painel, até gravar */
+
+        var avTurma = el.querySelector('#avulsa-turma');
+        var avLista = el.querySelector('#avulsa-lista');
+        var avNome = el.querySelector('#avulsa-nome');
+        var avMsg = el.querySelector('#avulsa-msg');
+        var avCancelar = el.querySelector('#avulsa-cancelar');
+        function travarAvulsa(sim) {
+            [avTurma, avLista, avNome].forEach(function (c) { c.disabled = sim; });
+            el.querySelector('#avulsa-usar').hidden = sim;
+            avCancelar.hidden = !sim;
+        }
+        function limparAvulsa() {
+            if (!qrAvulsoTexto) return;
+            qrAvulsoTexto = '';
+            avLista.value = '';
+            avNome.value = '';
+            avMsg.textContent = 'Folha avulsa gravada. Para a próxima, escolha o aluno de novo.';
+            travarAvulsa(false);
+        }
+        function sugerirNome() {
+            var achado = avTurma.value && avLista.value ? nomeNaLista(p, avTurma.value, avLista.value) : null;
+            if (achado && achado.nome && !avNome.value.trim()) avNome.value = achado.nome;
+            if (avTurma.value && avLista.value && (p.alunos || []).length && !achado) {
+                avMsg.textContent = 'Atenção: o nº ' + parseInt(avLista.value, 10) + ' do ' + avTurma.value + ' não está na lista desta prova. Confira antes de usar.';
+            } else avMsg.textContent = '';
+        }
+        avTurma.addEventListener('change', sugerirNome);
+        avLista.addEventListener('change', sugerirNome);
+        el.querySelector('#avulsa-usar').onclick = function () {
+            var r = MaluIdentificar.qrAvulso({ prova: p, turma: avTurma.value, lista: avLista.value, nome: avNome.value });
+            if (!r.ok) { avMsg.textContent = r.motivo; return; }
+            var n = parseInt(avLista.value, 10);
+            var confirmado = window.confirm('Prova avulsa de:\n\n' + avNome.value.trim().toUpperCase() + '\n' + avTurma.value + ' · nº ' + n +
+                '\n\nA nota vai para este aluno. Confere com o nome escrito na folha?');
+            if (!confirmado) return;
+            qrAvulsoTexto = r.texto;
+            travarAvulsa(true);
+            avMsg.textContent = 'Prova avulsa de ' + avNome.value.trim().toUpperCase() + ' (' + avTurma.value + ' nº ' + n + '). Agora aponte a câmera para o gabarito.';
+        };
+        avCancelar.onclick = function () {
+            qrAvulsoTexto = '';
+            fluxo.descartar('');
+            identidadeMostrada = '';
+            travarAvulsa(false);
+            avMsg.textContent = 'Cancelado. Nada foi gravado.';
+        };
 
         /* A folha deste QR já foi lida e gravada: avisa e não grava de novo, a não
            ser que o corretor escolha substituir. */
@@ -643,6 +727,7 @@
                 detalhe: resumoCurto(p, anterior, anterior) + (anterior.lidoEm ? ' · gravada em ' + horaCurta(anterior.lidoEm) : ''),
                 proxima: function () {
                     fluxo.descartar(quem.texto);
+                    if (qrAvulsoTexto === quem.texto) { qrAvulsoTexto = ''; travarAvulsa(false); avMsg.textContent = 'Este aluno já tem leitura gravada. Nada foi gravado de novo.'; }
                     identidadeMostrada = '';
                     marcarPasso(el, 1);
                     dica.textContent = DICA_CLARA['Folha lida. Mostre o QR da próxima.'];
@@ -684,6 +769,8 @@
             if (qrTexto) qrVistoEm = agora;
             else if (avisoRepetido && agora - qrVistoEm > 2500) avisoRepetido = '';
             if (!qrTexto && window.MaluQrProva && MaluQrProva.ler(campoQr.value)) qrTexto = campoQr.value.trim();
+            /* prova avulsa escolhida: vale enquanto a folha não for gravada */
+            if (!qrTexto && qrAvulsoTexto) qrTexto = qrAvulsoTexto;
             var passo = fluxo.quadro({
                 agora: agora,
                 qrTexto: qrTexto,
@@ -741,7 +828,8 @@
                 }
                 Som.qr();
                 var qrQuem = window.MaluQrProva ? MaluQrProva.ler(quem.texto) : null;
-                telaCheia('verde', '✔', 'QR da prova lido',
+                var ehAv = MaluIdentificar.ehAvulsa(qrQuem);
+                telaCheia(ehAv ? 'laranja' : 'verde', ehAv ? '!' : '✔', ehAv ? 'Prova avulsa: aluno escolhido' : 'QR da prova lido',
                     qrQuem ? (qrQuem.nome || 'sem nome') + ' · ' + qrQuem.turma + ' nº ' + parseInt(qrQuem.numero, 10) : '',
                     '2º passo: agora aponte para o gabarito.', 1300);
             } else if (!quem && identidadeMostrada) {
@@ -773,7 +861,7 @@
                 if (duvidas) Som.duvida(); else Som.gabarito();
                 telaConferir({
                     duvidas: duvidas,
-                    quem: qrQ ? (qrQ.nome || 'sem nome') + ' · ' + qrQ.turma + ' nº ' + parseInt(qrQ.numero, 10) : '',
+                    quem: qrQ ? (qrQ.nome || 'sem nome') + ' · ' + qrQ.turma + ' nº ' + parseInt(qrQ.numero, 10) + (MaluIdentificar.ehAvulsa(qrQ) ? ' · PROVA AVULSA' : '') : '',
                     foto: fotoConferida(canvas, lido),
                     cartao: cartaoVirtual(p, lido),
                     confirmar: function () {
@@ -797,8 +885,9 @@
                         li.innerHTML = '<span>' + esc((item.turma ? item.turma + ' · ' : '') + (item.lista != null ? 'Lista ' + item.lista : 'Sem número')) + '</span><span>' +
                             esc(resumoCurto(p, lido, item) + (item.revisar ? ' · revisar' : '')) + '</span>';
                         el.querySelector('#fila-cam').prepend(li);
-                        /* o QR colado vale para uma folha só */
+                        /* o QR colado (ou a escolha da prova avulsa) vale para uma folha só */
                         campoQr.value = '';
+                        limparAvulsa();
                         identidadeMostrada = '';
                         saidaQr.textContent = AJUDA_QR;
                         conferindo = false;
@@ -842,12 +931,12 @@
     function resumoCurto(p, lido, item) {
         var stc = null;
         var cod = '';
-        if (comCodigo(p) && lido.codigo) {
+        if (comCodigo(p) && lido.codigo && !MaluIdentificar.ehAvulsa(item)) {
             stc = item && item.statusCodigo ? item.statusCodigo : MontarCodigo.conferir(codigoEsperado(p, item && item.lista), lido.codigo);
             cod = stc === 'correto' ? ' · código certo' : (stc === 'em_branco' ? ' · código em branco' : ' · código ' + stc);
         }
         var n = MaluAnalise.notaLeitura({ respostas: lido.respostas || {}, statusCodigo: stc || (comCodigo(p) ? 'em_branco' : null) }, p);
-        return textoNota(n) + cod;
+        return textoNota(n) + cod + (MaluIdentificar.ehAvulsa(item) ? ' · avulsa' : '');
     }
 
     function codigoEsperado(p, lista, turma) {
@@ -953,9 +1042,12 @@
         var ident = MaluIdentificar.resolver({ qr: qr, alunos: p.alunos, exigirChave: !!p.chave });
         var lista = ident.lista;
         var aluno = ident.aluno;
+        /* Prova avulsa: quem corrige disse quem é o aluno. A folha não é a
+           cópia nominal dele, então não há código de verificação a conferir. */
+        var avulsa = MaluIdentificar.ehAvulsa(qr);
         var status = null;
         var codigoLido = null;
-        if (comCodigo(p)) {
+        if (comCodigo(p) && !avulsa) {
             codigoLido = lido.codigo ? lido.codigo.texto : '';
             status = MontarCodigo.conferir(aluno ? aluno.codigo : codigoEsperado(p, lista), lido.codigo || '');
         }
@@ -975,12 +1067,13 @@
             id: id,
             provaId: p.id,
             alunoId: aluno ? aluno.id : null,
-            nome: aluno ? aluno.nome : (qr && qr.nome ? qr.nome : ('Lista ' + String(lista || '?').padStart(2, '0'))),
+            nome: avulsa ? qr.nome : (aluno ? aluno.nome : (qr && qr.nome ? qr.nome : ('Lista ' + String(lista || '?').padStart(2, '0')))),
             turma: aluno ? aluno.turma : (qr && qr.turma ? qr.turma : ''),
             sala: aluno ? aluno.sala : '',
             lista: lista,
-            identificadoPor: ident.origem,
-            copiaId: aluno ? aluno.copiaId : null,
+            identificadoPor: avulsa ? 'avulsa' : ident.origem,
+            copiaId: avulsa ? MaluIdentificar.PREFIXO_COPIA_AVULSA + (aluno && aluno.copiaId ? aluno.copiaId : (qr.turma + '-' + String(lista).padStart(2, '0'))) :
+                (aluno ? aluno.copiaId : null),
             respostas: lido.respostas || {},
             codigoLido: codigoLido,
             codigoProva: qr ? qr.codigo : '',
@@ -1300,6 +1393,7 @@
                 else if (l.statusCodigo === 'ambiguo') chip = '<span class="chip laranja">código em revisão</span>';
                 else if (l.statusCodigo === 'incorreto' || l.statusCodigo === 'em_branco') chip = '<span class="chip">' + esc(rotuloStatus(l.statusCodigo)) + '</span>';
             }
+            if (MaluIdentificar.ehAvulsa(l)) chip = '<span class="chip laranja">avulsa</span>' + chip;
             return '<a class="aluno-item" href="#/aluno?id=' + encodeURIComponent(l.id) + '"><span><strong>' + esc(nomeVisivel(p, l)) + '</strong><br><span class="suave">lista ' + esc(l.lista) + ' · ' + esc(l.turma) + ' · ' + esc(textoNota(n)) + '</span></span><span class="nota">' + fmtNota(n) + '</span><span class="sub">' + chip + '</span></a>';
         }).join('');
         return {
@@ -1399,7 +1493,9 @@
         if (l.codigoProva) {
             cod = '<p>Código da prova: <span class="codigo-leitura">' + esc(l.codigoProva) + '</span></p>' + cod;
         }
-        if (comCodigo(p)) {
+        if (MaluIdentificar.ehAvulsa(l)) {
+            cod = '<p class="aviso">' + ic('alerta') + '<span>Prova avulsa: a folha não tinha QR e o aluno foi escolhido à mão por quem corrigiu. Não há código de verificação a conferir.</span></p>' + cod;
+        } else if (comCodigo(p)) {
             cod += '<p>Código esperado: <span class="codigo-leitura">' + esc((alunoDe(p, l) || {}).codigo || '') + '</span></p>' +
                 '<p>Código lido: <span class="codigo-leitura">' + esc(l.codigoLido || '—') + '</span></p>';
             cod += '<p class="suave">O código não muda a nota: ela é só a da régua.</p>';
@@ -1666,13 +1762,14 @@
                 '<button class="btn primario grande" type="button" id="baixar">' + ic('baixar') + ' Baixar CSV</button></div>',
             montar: function (el) {
                 el.querySelector('#baixar').onclick = function () {
-                    var cab = ['turma', 'sala', 'lista', 'nome', 'acertos', 'nota'];
+                    var cab = ['turma', 'sala', 'lista', 'nome', 'acertos', 'nota', 'identificacao'];
                     if (comCodigo(p)) cab.push('codigo', 'situacao_codigo');
                     var linhas = [cab];
                     leiturasDa(p.id).forEach(function (l) {
                         var n = notaDe(l, p);
                         var cont = MaluAnalise.acertosDe(l.respostas, p.gabarito);
-                        var row = [l.turma, l.sala, l.lista, nomeVisivel(p, l), cont.acertos, n.nota == null ? '' : String(n.nota).replace('.', ',')];
+                        var row = [l.turma, l.sala, l.lista, nomeVisivel(p, l), cont.acertos, n.nota == null ? '' : String(n.nota).replace('.', ','),
+                            MaluIdentificar.ehAvulsa(l) ? 'prova avulsa (escolhida à mão)' : 'QR'];
                         if (comCodigo(p)) {
                             row.push(l.codigoLido || '', l.statusCodigo || '');
                         }
