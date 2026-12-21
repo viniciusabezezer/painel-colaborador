@@ -3,7 +3,6 @@
   "framework": null,
   "buildCommand": null,
   "outputDirectory": ".",
-  "ignoreCommand": "[ \"$VERCEL_GIT_COMMIT_REF\" = claude/provashow-malulinks ] && exit 1; [ \"$VERCEL_GIT_COMMIT_REF\" = main ] || exit 0; git -C \"$(git rev-parse --show-toplevel)\" diff --quiet HEAD^ HEAD -- provashow/ && exit 0 || exit 1",
   "headers": [
     {
       "source": "/(.*)",
