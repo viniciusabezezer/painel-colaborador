@@ -60,6 +60,18 @@
         return t;
     }
 
+    /* Áreas que têm prova no período, na ordem fixa. Não depende de leituras nem de listas. */
+    function areasDoPeriodo(provas, periodo) {
+        var vistas = {};
+        (provas || []).forEach(function (p) {
+            if (p.componente && (!periodo || chavePeriodo(p) === periodo)) vistas[p.componente] = true;
+        });
+        return Object.keys(vistas).sort(function (a, b) {
+            var ia = ORDEM_AREA.indexOf(a), ib = ORDEM_AREA.indexOf(b);
+            return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || a.localeCompare(b);
+        }).map(function (k) { return { chave: k, rotulo: AREAS_CURTO[k] || AREAS[k] || k }; });
+    }
+
     /* Uma célula por prova e turma: área × turma. */
     function celulas(op) {
         var provas = (op.provas || []).filter(function (p) { return !op.periodo || chavePeriodo(p) === op.periodo; });
@@ -177,6 +189,7 @@
         emRevisao: emRevisao,
         tamanhosDaLista: tamanhosDaLista,
         celulas: celulas,
+        areasDoPeriodo: areasDoPeriodo,
         agrupar: agrupar,
         grade: grade,
         pctCelula: pctCelula,

@@ -1496,9 +1496,12 @@
         if (st.modo === 'conta' && MaluNuvem.obter()) {
             var ids = st.provas.map(function (p) { return p.id; });
             if (ids.length) {
-                var resp = await MaluNuvem.obter().from('corretor_leituras')
-                    .select('id,prova_id,copia_id,turma,sala,lista,alertas,status_codigo,lido_em,nome_lista')
-                    .in('prova_id', ids);
+                var cli = MaluNuvem.obter();
+                var resp = await MaluNuvem.todasAsLinhas(function () {
+                    return cli.from('corretor_leituras')
+                        .select('id,prova_id,copia_id,turma,sala,lista,alertas,status_codigo,lido_em,nome_lista')
+                        .in('prova_id', ids);
+                });
                 if (!resp.error) a.leituras = (resp.data || []).map(MaluNuvem.linhaParaLeitura);
                 a.envios = await MaluNuvem.enviosDasProvas(ids);
             }
@@ -1572,8 +1575,7 @@
             tamanhos: a.tamanhos[ano] || {},
             periodo: a.periodo
         });
-        var areasDisp = MaluAcompanhar.agrupar(cs, 'area');
-        if (a.area && !areasDisp.some(function (g) { return g.chave === a.area; })) a.area = '';
+        if (a.area && !MaluAcompanhar.areasDoPeriodo(st.provas, a.periodo).some(function (g) { return g.chave === a.area; })) a.area = '';
         var filtradas = cs.filter(function (c) { return !a.area || c.area === a.area; });
         var r = MaluAcompanhar.resumo(filtradas);
         var grupos = MaluAcompanhar.agrupar(filtradas, a.dim);
@@ -1602,7 +1604,7 @@
         var ps = MaluAcompanhar.periodos(st.provas);
         if (!a.periodo || !ps.some(function (x) { return x.chave === a.periodo; })) a.periodo = ps[0] ? ps[0].chave : '';
         if (!ps.length) return { html: '<div class="pilha">' + topo('Acompanhar correções', '', '#/inicio') + '<p class="suave">Nenhuma prova travada.</p></div>' };
-        var areas = MaluAcompanhar.agrupar(MaluAcompanhar.celulas({ provas: st.provas, leituras: [], tamanhos: {}, periodo: a.periodo }), 'area');
+        var areas = MaluAcompanhar.areasDoPeriodo(st.provas, a.periodo);
         var opPer = ps.map(function (x) { return '<option value="' + esc(x.chave) + '"' + (x.chave === a.periodo ? ' selected' : '') + '>' + esc(x.rotulo) + '</option>'; }).join('');
         var opArea = '<option value="">Todas as áreas</option>' + areas.map(function (g) {
             return '<option value="' + esc(g.chave) + '"' + (g.chave === a.area ? ' selected' : '') + '>' + esc(g.rotulo) + '</option>';
@@ -1994,7 +1996,8 @@
         if (st.provas[0]) st.provaSel = st.provas[0].id;
         var ids = st.provas.map(function (p) { return p.id; });
         if (ids.length && MaluNuvem.obter()) {
-            var resp = await MaluNuvem.obter().from('corretor_leituras').select('*').in('prova_id', ids);
+            var cli = MaluNuvem.obter();
+            var resp = await MaluNuvem.todasAsLinhas(function () { return cli.from('corretor_leituras').select('*').in('prova_id', ids); });
             if (!resp.error) {
                 st.leituras = (resp.data || []).map(MaluNuvem.linhaParaLeitura);
                 await MaluNuvem.limparFotosVencidas(st.leituras);

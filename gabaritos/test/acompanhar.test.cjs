@@ -88,3 +88,15 @@ test('o tamanho da turma ignora aluno inativo', function () {
     const t = A.tamanhosDaLista({ turmas: [{ turma: '1ºA', alunos: [{ nome: 'A' }, { nome: 'B', ativo: false }, { nome: '' }] }] });
     assert.deepEqual(t, { '1A': 1 });
 });
+
+test('áreas do período saem das provas, mesmo sem leituras nem listas', () => {
+    const provas = [
+        { id: 'a', componente: 'HUM', serie: '1', ano: 2026, bimestre: 'B4' },
+        { id: 'b', componente: 'LIN', serie: '2', ano: 2026, bimestre: 'B4' },
+        { id: 'c', componente: 'LIN', serie: '3', ano: 2026, bimestre: 'B4' },
+        { id: 'd', componente: 'RED', serie: '1', ano: 2026, bimestre: 'B1' }
+    ];
+    const as = A.areasDoPeriodo(provas, '2026|4');
+    assert.deepStrictEqual(as.map(a => a.chave), ['LIN', 'HUM']);
+    assert.strictEqual(as[0].rotulo, 'Linguagens');
+});
