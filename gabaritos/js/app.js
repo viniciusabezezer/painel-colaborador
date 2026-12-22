@@ -1668,7 +1668,7 @@
         var avisoDuvida = '';
         if (duvidas) avisoDuvida = '<p class="aviso-duvida">' + duvidas + (duvidas === 1 ? ' questão com dúvida' : ' questões com dúvida') +
             ' (em laranja). A nota só vale depois de revisar em Revisar.</p>' + grade;
-        var foto = l.imagemExpira ? '<p class="suave">Foto disponível até ' + U.dataBR(l.imagemExpira) + '. Depois disso é preciso fotografar de novo para reler.</p>' : '<p class="suave">Sem foto guardada. Para reler, fotografe o cartão de novo.</p>';
+        var foto = l.imagemExpira && Date.parse(l.imagemExpira) > Date.now() ? '<p class="suave">Foto disponível até ' + U.dataBR(l.imagemExpira) + '. Depois disso é preciso fotografar de novo para reler.</p>' : '<p class="suave">Sem foto guardada. Para reler, fotografe o cartão de novo.</p>';
         var cod = '';
         if (l.codigoProva) {
             cod = '<p>Código da prova: <span class="codigo-leitura">' + esc(l.codigoProva) + '</span></p>' + cod;
@@ -2000,13 +2000,10 @@
             var resp = await MaluNuvem.todasAsLinhas(function () { return cli.from('corretor_leituras').select('*').in('prova_id', ids); });
             if (!resp.error) {
                 st.leituras = (resp.data || []).map(MaluNuvem.linhaParaLeitura);
-                await MaluNuvem.limparFotosVencidas(st.leituras);
-                st.leituras.forEach(function (l) {
-                    if (l.imagemExpira && Date.parse(l.imagemExpira) < Date.now()) {
-                        l.imagemPath = null;
-                        l.imagemExpira = null;
-                    }
-                });
+                /* em segundo plano: a tela não espera a limpeza */
+                MaluNuvem.limparFotosVencidas(st.leituras, function (l) {
+                    return st.leituras.indexOf(l) !== -1;
+                }).catch(function () {});
             }
             st.envios = await MaluNuvem.enviosDasProvas(ids);
         }

@@ -253,13 +253,41 @@
         return data;
     }
 
-    async function limparFotosVencidas(leituras) {
+    function fotoVencida(l, agora) {
+        return !!(l.imagemPath && l.imagemExpira && Date.parse(l.imagemExpira) < (agora || Date.now()));
+    }
+
+    /* Apaga as fotos vencidas em lotes. Só desmarca as que o servidor confirma
+       ter apagado: sem permissão, ele responde sem erro e com a lista vazia.
+       aindaVale(leitura) diz se ela não foi trocada por uma nova captura, que
+       usa o mesmo caminho. Pode rodar sem ninguém esperar por ela. */
+    const LOTE_FOTOS = 100;
+    async function limparFotosVencidas(leituras, aindaVale) {
+        const c = obter();
         const agora = Date.now();
-        const vencidas = (leituras || []).filter(function (l) {
-            return l.imagemPath && l.imagemExpira && Date.parse(l.imagemExpira) < agora;
-        });
-        for (let i = 0; i < vencidas.length; i++) await apagarFoto(vencidas[i].imagemPath);
-        return vencidas.length;
+        const vencidas = (leituras || []).filter(function (l) { return fotoVencida(l, agora); });
+        let apagadas = 0;
+        if (!c) return apagadas;
+        for (let i = 0; i < vencidas.length; i += LOTE_FOTOS) {
+            const lote = vencidas.slice(i, i + LOTE_FOTOS).filter(function (l) {
+                return fotoVencida(l, agora) && (!aindaVale || aindaVale(l));
+            });
+            if (!lote.length) continue;
+            const r = await c.storage.from('corretor-cartoes').remove(lote.map(function (l) { return l.imagemPath; }));
+            if (r.error) break;
+            const sairam = new Set((r.data || []).map(function (o) { return o.name; }));
+            const feitas = lote.filter(function (l) { return sairam.has(l.imagemPath); });
+            if (!feitas.length) continue;
+            /* a data protege a foto nova, se a leitura foi refeita neste meio-tempo */
+            const { error } = await c.from('corretor_leituras')
+                .update({ imagem_path: null, imagem_expira_em: null })
+                .in('id', feitas.map(function (l) { return l.id; }))
+                .lt('imagem_expira_em', new Date(agora).toISOString());
+            if (error) break;
+            feitas.forEach(function (l) { l.imagemPath = null; l.imagemExpira = null; });
+            apagadas += feitas.length;
+        }
+        return apagadas;
     }
 
     global.MaluNuvem = {
