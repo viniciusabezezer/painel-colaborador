@@ -112,6 +112,7 @@ a função que cria as contas estão em `supabase/`:
 | `supabase/004_montador_convites.sql` | convites por link (tabela com RLS fechada; não mexe no Auth) |
 | `supabase/007_codigo_so_gestao.sql` | o código de verificação é só da Gestão: o PCA não liga nem altera, e só a Gestão grava os códigos gerados (se a 005 estiver aplicada) |
 | `supabase/008_auditoria_e_lixeira.sql` | auditoria permanente (quem apagou, quando, IP, aparelho e cópia da linha) e lixeira de 30 dias para provas da área; só a Gestão lê a auditoria e restaura |
+| `supabase/011_limpeza_fotos.sql` | apaga de hora em hora as fotos vencidas dos cartões do Gabaritos (publique antes a função `gabaritos-limpar-fotos`, sem verificação de JWT) |
 | `supabase/functions/montador-usuarios/` | a função que cria e altera contas (só a gestão a usa) |
 | `supabase/functions/montador-convites/` | gera o link, confere o token e grava a senha (só a gestão gera) |
 | `supabase/teste_permissoes.sql` | 36 verificações das regras (34 se a 005 não estiver aplicada), para rodar no SQL Editor (não grava nada) |
