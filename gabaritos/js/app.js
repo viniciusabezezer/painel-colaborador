@@ -123,6 +123,31 @@
         return Object.keys(mapa).map(function (k) { return mapa[k]; });
     }
 
+    function podeRevisar(p) {
+        /* no banco, o professor da área também corrige */
+        return podeCorrigir(p) || !!(st.perfil && st.perfil.area && st.perfil.area === p.componente);
+    }
+
+    /* A fila junta todas as provas que a pessoa corrige, com a atual primeiro:
+       o andamento soma todas, e o selo do menu tem de bater com ele. */
+    function filaRevisao() {
+        var atual = provaAtual();
+        return st.provas.filter(podeRevisar).sort(function (a, b) { return (b === atual) - (a === atual); })
+            .reduce(function (v, p) { return v.concat(pendentes(p).map(function (l) { return { p: p, l: l }; })); }, []);
+    }
+
+    /* Grava no banco e avisa quando não consegue: antes a falha era ignorada. */
+    async function gravar(l) {
+        if (st.modo === 'demo') return true;
+        var r;
+        try { r = await MaluNuvem.salvarLeitura(l); } catch (e) { r = { ok: false, motivo: e.message }; }
+        if (r.ok) return true;
+        U.toast(/row-level security/i.test(r.motivo || '')
+            ? 'Não gravei: sua conta não tem permissão para corrigir esta turma.'
+            : 'Não consegui gravar a leitura no servidor. Confira a internet e tente de novo.', 7000);
+        return false;
+    }
+
     function pendentes(p) {
         return leiturasDa(p.id).filter(function (l) {
             return l.revisar || (l.alertas && l.alertas.length) || l.statusCodigo === 'ambiguo' ||
@@ -157,8 +182,7 @@
     }
 
     function desenharNav(nome) {
-        var p = provaAtual();
-        var rev = p ? pendentes(p).length : 0;
+        var rev = filaRevisao().length;
         var itens = [
             ['inicio', 'casa', 'Início'],
             ['escanear', 'camera', 'Escanear'],
@@ -997,18 +1021,7 @@
     /* A lista do Presente pode ter dois alunos com o mesmo número na turma.
        O QR leva o nome (às vezes cortado): se os dois nomes existem e não
        batem, é outra folha, não a mesma lida de novo. */
-    function nomeChave(nome) {
-        return String(nome || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase()
-            .replace(/^\s*\d+\s*-\s*/, '').replace(/[^A-Z ]/g, ' ').trim().split(/\s+/).filter(Boolean);
-    }
-    function mesmoNome(a, b) {
-        var x = nomeChave(a), y = nomeChave(b);
-        if (!x.length || !y.length) return true;
-        if (/^LISTA$/.test(x[0]) || /^LISTA$/.test(y[0])) return true;
-        var k = Math.min(x.length, y.length, 3);
-        for (var i = 0; i < k; i++) if (x[i] !== y[i]) return false;
-        return true;
-    }
+    var mesmoNome = MaluAcompanhar.mesmoNome;
     function leituraDaFolha(p, turma, lista, copiaId, nome) {
         return st.leituras.filter(function (l) {
             if (l.provaId !== p.id) return false;
@@ -1103,7 +1116,7 @@
         }
         st.leituras.push(item);
         if (st.modo !== 'demo') {
-            MaluNuvem.salvarLeitura(item);
+            gravar(item);
             if (jpeg) {
                 fetch(jpeg).then(function (r) { return r.blob(); }).then(function (blob) {
                     return MaluNuvem.enviarFoto(p.id, item.id, blob);
@@ -1111,7 +1124,7 @@
                     if (!caminho) return;
                     item.imagemPath = caminho;
                     item.imagemLocal = null;
-                    MaluNuvem.salvarLeitura(item);
+                    gravar(item);
                 }).catch(function () {});
             }
         }
@@ -1285,12 +1298,12 @@
     /* ---------- revisão ---------- */
 
     telas.revisar = function () {
-        var p = provaAtual();
-        var itens = p ? pendentes(p) : [];
+        var itens = filaRevisao();
         if (!itens.length) {
-            return { html: '<div class="pilha">' + topo('Revisão', 'Nada duvidoso nesta prova.', '#/prova') + '<div class="caixa-verde"><p>Todos os cartões lidos estão definidos. Pode ir para os resultados.</p></div></div>' };
+            return { html: '<div class="pilha">' + topo('Revisão', 'Nada duvidoso nas suas provas.', '#/prova') + '<div class="caixa-verde"><p>Todos os cartões lidos estão definidos. Pode ir para os resultados.</p></div></div>' };
         }
-        var l = itens[0];
+        var p = itens[0].p;
+        var l = itens[0].l;
         var campos = [];
         Object.keys(l.respostas || {}).forEach(function (q) {
             var r = l.respostas[q];
@@ -1318,7 +1331,7 @@
         }
         return {
             html: '<div class="pilha">' + topo('Revisão', itens.length + ' cartão(ões) com dúvida', '#/prova') +
-                '<article class="cartao revisao"><h2>' + esc(nomeVisivel(p, l)) + '</h2><p class="suave">' + esc(l.turma) + ' · lista ' + esc(l.lista) + '</p>' +
+                '<article class="cartao revisao"><h2>' + esc(alertaNumero ? l.nome : nomeVisivel(p, l)) + '</h2><p class="suave">' + esc(p.titulo) + ' · ' + esc(l.turma) + ' · lista ' + esc(l.lista) + '</p>' +
                 '<p><b>' + esc(textoNota(notaDe(l, p))) + '</b></p>' +
                 (l.alertas || []).map(function (a) { return '<p>' + esc(a.detalhe) + '</p>'; }).join('') +
                 botoes + '<button class="btn primario grande" type="button" id="resolver">Confirmar e seguir</button></article></div>',
@@ -1330,7 +1343,8 @@
                         el.querySelectorAll('[data-v]').forEach(function (x) { x.setAttribute('aria-pressed', x === b); });
                     };
                 });
-                el.querySelector('#resolver').onclick = function () {
+                el.querySelector('#resolver').onclick = async function () {
+                    var antes = JSON.parse(JSON.stringify(l));
                     if (campo && campo.tipo === 'numero') {
                         var novo = parseInt(el.querySelector('#num-rev').value, 10);
                         if (!(novo >= 1 && novo <= 99)) { U.toast('Escreva o número da lista (1 a 99).'); return; }
@@ -1357,7 +1371,14 @@
                         return a.tipo !== 'codigo' && a.tipo !== 'aluno' && a.tipo !== 'chave';
                     });
                     l.revisar = pendenteAinda(l);
-                    if (st.modo !== 'demo') MaluNuvem.salvarLeitura(l);
+                    this.disabled = true;
+                    if (!await gravar(l)) {
+                        /* não gravou: a dúvida continua na fila */
+                        Object.assign(l, antes);
+                        this.disabled = false;
+                        return;
+                    }
+                    acomp().leituras = null;
                     guardarLocal();
                     U.toast('Revisão salva.');
                     rotear();
@@ -1934,13 +1955,102 @@
         };
     };
 
+    /* A biblioteca do PDF só é baixada quando alguém exporta. */
+    function carregarJsPDF() {
+        if (window.jspdf) return Promise.resolve(window.jspdf.jsPDF);
+        return new Promise(function (ok, falha) {
+            var sc = document.createElement('script');
+            sc.src = 'vendor/jspdf.umd.min.js';
+            sc.onload = function () { ok(window.jspdf.jsPDF); };
+            sc.onerror = function () { sc.remove(); falha(new Error('Não consegui baixar o gerador de PDF.')); };
+            document.head.appendChild(sc);
+        });
+    }
+
+    function opcoes(lista) {
+        return lista.map(function (o) { return '<option value="' + esc(o[0]) + '">' + esc(o[1]) + '</option>'; }).join('');
+    }
+
+    function montarPdf(el) {
+        var per = el.querySelector('#pdf-periodo'), qual = el.querySelector('#pdf-qual'), quem = el.querySelector('#pdf-aluno'), botao = el.querySelector('#baixar-pdf');
+        var series = [];
+        function filtro() {
+            var v = qual.value.split(':');
+            return { serie: v[0] === 's' ? v[1] : '', turma: v[0] === 't' ? v[1] : '', aluno: quem.value };
+        }
+        function encherAlunos() {
+            var f = filtro();
+            var t = f.turma ? MaluBoletim.recortar(series, { turma: f.turma })[0].turmas[0] : null;
+            quem.innerHTML = opcoes([['', t ? 'Todos os alunos da turma' : 'Todos os alunos']].concat((t ? t.alunos : []).map(function (a) {
+                return [a.chave, (a.lista == null ? '' : a.lista + ' · ') + a.nome];
+            })));
+            quem.disabled = !t;
+        }
+        function encher() {
+            series = MaluBoletim.montar({ provas: st.provas, leituras: st.leituras, periodo: per.value });
+            var ops = [['', 'Todas as séries e turmas']];
+            series.forEach(function (s) {
+                ops.push(['s:' + s.serie, s.rotulo + ' (todas as turmas)']);
+                s.turmas.forEach(function (t) { ops.push(['t:' + t.turma, t.rotulo]); });
+            });
+            qual.innerHTML = opcoes(ops);
+            botao.disabled = !series.length;
+            encherAlunos();
+        }
+        per.onchange = encher;
+        qual.onchange = encherAlunos;
+        encher();
+        botao.onclick = async function () {
+            botao.disabled = true;
+            try {
+                var f = filtro();
+                var nomeAluno = f.aluno ? quem.options[quem.selectedIndex].text : '';
+                var JsPDF = await carregarJsPDF();
+                var ls = st.leituras;
+                if (st.modo === 'conta') {
+                    /* outras pessoas corrigem ao mesmo tempo: o PDF sai com o que está no servidor agora */
+                    var resp = await lerLeituras();
+                    if (resp.error) throw new Error('Não consegui ler as notas no servidor. Tente de novo.');
+                    ls = resp.data.map(MaluNuvem.linhaParaLeitura);
+                }
+                series = MaluBoletim.montar({ provas: st.provas, leituras: ls, periodo: per.value });
+                var recorte = MaluBoletim.recortar(series, f);
+                if (f.aluno) {
+                    /* com leituras novas a ordem pode mudar: confere se ainda é a mesma pessoa */
+                    var a = recorte[0] && recorte[0].turmas[0].alunos[0];
+                    if (!a || (a.lista == null ? '' : a.lista + ' · ') + a.nome !== nomeAluno) {
+                        st.leituras = ls;
+                        rotear();
+                        throw new Error('As leituras desta turma mudaram. Escolha o aluno de novo.');
+                    }
+                }
+                if (!recorte.length) throw new Error('Nenhuma folha lida nesta seleção.');
+                MaluBoletim.desenhar(JsPDF, {
+                    series: recorte,
+                    periodo: per.options[per.selectedIndex].text,
+                    soTurma: !!f.turma,
+                    individual: !!f.aluno,
+                    quando: new Date().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
+                }).save('resultados-' + (f.turma || (f.serie ? f.serie + 'a-serie' : 'escola')) + (f.aluno ? '-aluno' : '') + '.pdf');
+            } catch (e) { U.toast(e.message || 'Não consegui gerar o PDF.', 6000); }
+            botao.disabled = false;
+        };
+    }
+
     telas.exportar = function () {
         var p = provaAtual();
+        if (!p) return { html: topo('Exportar', '', '#/inicio') + '<p>Sem prova.</p>' };
         return {
-            html: '<div class="pilha">' + topo('Exportar', esc(p.titulo), '#/resultados') +
-                '<p class="suave">O arquivo traz turma, lista, nome os acertos e a nota pela régua do Guia (o código não muda a nota). Não leva foto.</p>' +
-                '<button class="btn primario grande" type="button" id="baixar">' + ic('baixar') + ' Baixar CSV</button></div>',
+            html: '<div class="pilha">' + topo('Exportar', '', '#/resultados') + abasResultados('exportar') +
+                '<section class="cartao pilha"><h2>Resultados em PDF</h2><p class="suave">Por série, turma e aluno. Cada aluno tem um card com as notas de todas as áreas que você pode ver.</p>' +
+                '<label>Bimestre<select class="campo" id="pdf-periodo">' + opcoes(MaluAcompanhar.periodos(st.provas).map(function (x) { return [x.chave, x.rotulo]; })) + '</select></label>' +
+                '<label>Série ou turma<select class="campo" id="pdf-qual"></select></label>' +
+                '<label>Aluno<select class="campo" id="pdf-aluno"></select></label>' +
+                '<button class="btn primario grande" type="button" id="baixar-pdf">' + ic('baixar') + ' Baixar PDF</button></section>' +
+                '<section class="cartao pilha"><h2>Planilha desta prova</h2><p class="suave">' + esc(p.titulo) + '. O arquivo traz turma, lista, nome, os acertos e a nota pela régua do Guia (o código não muda a nota). Não leva foto.</p>' +
+                '<button class="btn grande" type="button" id="baixar">' + ic('baixar') + ' Baixar CSV</button></section></div>',
             montar: function (el) {
+                montarPdf(el);
                 el.querySelector('#baixar').onclick = function () {
                     var cab = ['turma', 'sala', 'lista', 'nome', 'acertos', 'nota', 'identificacao'];
                     if (comCodigo(p)) cab.push('codigo', 'situacao_codigo');
@@ -1988,6 +2098,12 @@
         };
     };
 
+    function lerLeituras() {
+        var ids = st.provas.map(function (p) { return p.id; });
+        var cli = MaluNuvem.obter();
+        return MaluNuvem.todasAsLinhas(function () { return cli.from('corretor_leituras').select('*').in('prova_id', ids); });
+    }
+
     async function carregarConta() {
         st.perfil = await MaluNuvem.perfil();
         if (!st.perfil) { semearDemo(); return; }
@@ -1996,8 +2112,7 @@
         if (st.provas[0]) st.provaSel = st.provas[0].id;
         var ids = st.provas.map(function (p) { return p.id; });
         if (ids.length && MaluNuvem.obter()) {
-            var cli = MaluNuvem.obter();
-            var resp = await MaluNuvem.todasAsLinhas(function () { return cli.from('corretor_leituras').select('*').in('prova_id', ids); });
+            var resp = await lerLeituras();
             if (!resp.error) {
                 st.leituras = (resp.data || []).map(MaluNuvem.linhaParaLeitura);
                 /* em segundo plano: a tela não espera a limpeza */
