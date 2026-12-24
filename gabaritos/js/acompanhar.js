@@ -24,6 +24,23 @@
         return /^[123][A-F]$/.test(curta) ? curta.charAt(0) + 'º ' + curta.charAt(1) : curta;
     }
 
+    /* A lista do Presente pode ter dois alunos com o mesmo número na turma.
+       O QR leva o nome (às vezes cortado): se os dois nomes existem e não
+       batem, é outra folha, não a mesma lida de novo. */
+    function nomeChave(nome) {
+        return semAcento(nome).toUpperCase()
+            .replace(/^\s*\d+\s*-\s*/, '').replace(/[^A-Z ]/g, ' ').trim().split(/\s+/).filter(Boolean);
+    }
+
+    function mesmoNome(a, b) {
+        var x = nomeChave(a), y = nomeChave(b);
+        if (!x.length || !y.length) return true;
+        if (x[0] === 'LISTA' || y[0] === 'LISTA') return true;
+        var k = Math.min(x.length, y.length, 3);
+        for (var i = 0; i < k; i++) if (x[i] !== y[i]) return false;
+        return true;
+    }
+
     function digitos(v) { return String(v == null ? '' : v).replace(/\D/g, ''); }
 
     function chavePeriodo(p) { return String(p.ano || '') + '|' + digitos(p.bimestre); }
@@ -100,8 +117,10 @@
                 if (l.provaId !== p.id) return;
                 var c = celula(turmaCurta(l.turma));
                 var chave = l.copiaId || (l.lista != null && l.lista !== '' ? 'lista-' + l.lista : 'id-' + l.id);
-                if (c.vistos[chave]) return;
-                c.vistos[chave] = true;
+                /* número igual com nome diferente é outro aluno, e conta à parte */
+                var iguais = c.vistos[chave] = c.vistos[chave] || [];
+                if (iguais.some(function (nome) { return mesmoNome(nome, l.nome); })) return;
+                iguais.push(l.nome);
                 if (emRevisao(l)) c.revisao++; else c.corrigidas++;
             });
             var ultimoEnvio = envios.filter(function (e) { return e.provaId === p.id && e.ok !== false; })
@@ -183,6 +202,8 @@
     var api = {
         AREAS: AREAS,
         turmaCurta: turmaCurta,
+        nomeChave: nomeChave,
+        mesmoNome: mesmoNome,
         rotuloTurma: rotuloTurma,
         periodos: periodos,
         chavePeriodo: chavePeriodo,
