@@ -106,7 +106,8 @@
                     Object.keys(a.folhas).forEach(function (id) {
                         var l = a.folhas[id];
                         var c = N.acertosDe(l.respostas || {}, provas[id].gabarito || {});
-                        notas[id] = { nota: c.total ? N.notaLeitura(l, provas[id]).nota : null, acertos: c.acertos, total: c.total, revisao: emRevisao(l) };
+                        var n = c.total ? N.notaLeitura(l, provas[id]) : { nota: null };
+                        notas[id] = { nota: n.nota, faixa: n.faixa || null, acertos: c.acertos, total: c.total, revisao: emRevisao(l) };
                     });
                     return { chave: t + '-' + i, nome: a.nome, lista: a.lista, notas: notas };
                 }).sort(function (a, b) {
@@ -162,6 +163,14 @@
         doc.roundedRect(x, y, w, h, 1.6, 1.6, 'FD');
     }
 
+    /* A faixa da régua em que os acertos caíram. Em prova com outro número de
+       questões, a faixa vale para os acertos levados à escala de 30. */
+    function textoFaixa(n) {
+        if (!n.total) return '';
+        if (!n.faixa) return 'nenhum acerto';
+        return 'régua ' + n.faixa[0] + ' a ' + n.faixa[1] + (n.total === 30 ? '' : ' de 30');
+    }
+
     /* op: { series (já recortadas), periodo (rótulo), individual, quando } */
     function desenhar(JsPDF, op) {
         var doc = new JsPDF({ unit: 'mm', format: 'a4', compress: true });
@@ -178,6 +187,23 @@
             escrever(doc, op.periodo || '', 200, 8, 9, [255, 255, 255], { lado: 'right' });
             escrever(doc, sub, 200, 15.5, 9, [255, 255, 255], { lado: 'right' });
             y = 26;
+        }
+
+        /* A tabela da régua vem do Montador, a mesma que calcula as notas. */
+        function tabelaRegua() {
+            var faixas = (global.MontarCodigo && global.MontarCodigo.REGUA_30) || [];
+            if (!faixas.length) return;
+            var celulas = faixas.map(function (f) { return [f[1] + ' a ' + f[2], fmt(f[0])]; }).concat([['0', fmt(0)]]);
+            var w0 = 37, w = (LARGURA - w0) / celulas.length;
+            caixa(doc, MARGEM, y, LARGURA, 11, [255, 255, 255]);
+            escrever(doc, 'Acertos em 30 questões', MARGEM + 3, y + 4.4, 7.5, SUAVE);
+            escrever(doc, 'Nota pela régua do Guia', MARGEM + 3, y + 8.8, 7.5, TEXTO, { forte: true });
+            celulas.forEach(function (c, i) {
+                var meio = MARGEM + w0 + w * i + w / 2;
+                escrever(doc, c[0], meio, y + 4.4, 7.5, SUAVE, { lado: 'center' });
+                escrever(doc, c[1], meio, y + 8.8, 8.5, TEXTO, { forte: true, lado: 'center' });
+            });
+            y += 15;
         }
 
         function resumo(s) {
@@ -201,6 +227,8 @@
             y += 4;
             s.turmas.forEach(function (t) { linha(t.rotulo, t.medias); });
             linha('Série', s.medias, true);
+            y += 3;
+            tabelaRegua();
         }
 
         function cardAluno(s, t, a, x, w, h) {
@@ -219,8 +247,9 @@
                     escrever(doc, 'Em revisão', meio, cy + 9.6, 7.5, LARANJA, { forte: true, lado: 'center' });
                     escrever(doc, 'nota não definida', meio, cy + ch - 1.6, 6, SUAVE, { lado: 'center' });
                 } else {
-                    escrever(doc, fmt(n.nota), meio, cy + 10.4, 14, n.nota == null ? SUAVE : (n.nota >= 6 ? VERDE : LARANJA), { forte: true, lado: 'center' });
-                    escrever(doc, n.total ? n.acertos + ' de ' + n.total + ' acertos' : 'prova sem gabarito', meio, cy + ch - 1.6, 6, SUAVE, { lado: 'center' });
+                    escrever(doc, fmt(n.nota), meio, cy + 9.8, 14, n.nota == null ? SUAVE : (n.nota >= 6 ? VERDE : LARANJA), { forte: true, lado: 'center' });
+                    escrever(doc, n.total ? n.acertos + ' de ' + n.total + ' acertos' : 'prova sem gabarito', meio, cy + ch - 4.6, 6, SUAVE, { lado: 'center' });
+                    escrever(doc, textoFaixa(n), meio, cy + ch - 1.7, 6, SUAVE, { lado: 'center' });
                 }
             });
         }
@@ -240,7 +269,8 @@
                 });
                 y += 25;
             }
-            var colunas = op.individual ? 1 : 2, cw = (LARGURA - VAO * (colunas - 1)) / colunas, h = 28;
+            tabelaRegua();
+            var colunas = op.individual ? 1 : 2, cw = (LARGURA - VAO * (colunas - 1)) / colunas, h = 29;
             t.alunos.forEach(function (a, i) {
                 var col = i % colunas;
                 if (col === 0 && y + h > FIM) pagina(titulo, sub);
@@ -262,7 +292,7 @@
         return doc;
     }
 
-    var api = { montar: montar, recortar: recortar, desenhar: desenhar, juntarAlunos: juntarAlunos };
+    var api = { montar: montar, recortar: recortar, desenhar: desenhar, juntarAlunos: juntarAlunos, textoFaixa: textoFaixa };
     global.MaluBoletim = api;
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -84,3 +84,21 @@ test('prova sem gabarito não vira nota zero', () => {
     assert.equal(s[0].turmas[0].alunos[0].notas.red1.nota, null);
     assert.equal(s[0].medias.red1.n, 0);
 });
+
+test('o card diz em que faixa da régua os acertos caíram', () => {
+    const real = require('../../montar/js/codigo.js');
+    const antes = globalThis.MontarCodigo;
+    globalThis.MontarCodigo = real;
+    try {
+        const g30 = {}; for (let q = 1; q <= 30; q++) g30[q] = 'A';
+        const p = prova('m30', 'MAT', '1', { gabarito: g30 });
+        const com = certas => {
+            const respostas = {}; for (let q = 1; q <= 30; q++) respostas[q] = { valor: q <= certas ? 'A' : 'B', status: 'marcada' };
+            return B.montar({ provas: [p], periodo: '2026|4', leituras: [lei('m30', '1A', 1, 'UM FICTICIO', 0, { respostas })] })[0].turmas[0].alunos[0].notas.m30;
+        };
+        assert.deepEqual([com(18).nota, B.textoFaixa(com(18))], [8, 'régua 18 a 21']);
+        assert.deepEqual([com(17).nota, B.textoFaixa(com(17))], [7, 'régua 14 a 17']);
+        assert.deepEqual([com(0).nota, B.textoFaixa(com(0))], [0, 'nenhum acerto']);
+        assert.equal(B.textoFaixa({ total: 10, faixa: [18, 21] }), 'régua 18 a 21 de 30');
+    } finally { globalThis.MontarCodigo = antes; }
+});
