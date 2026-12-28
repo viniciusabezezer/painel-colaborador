@@ -292,7 +292,7 @@
         return doc;
     }
 
-    var api = { montar: montar, recortar: recortar, desenhar: desenhar, juntarAlunos: juntarAlunos, textoFaixa: textoFaixa };
+    var api = { montar: montar, recortar: recortar, desenhar: desenhar, juntarAlunos: juntarAlunos, emRevisao: emRevisao, textoFaixa: textoFaixa };
     global.MaluBoletim = api;
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

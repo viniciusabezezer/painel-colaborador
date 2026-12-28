@@ -58,17 +58,65 @@
         };
     }
 
+    async function leiturasDe(provaIds, colunas) {
+        var l = await global.MaluPonta.todasAsLinhas(function () {
+            return obter().from('corretor_leituras').select(colunas).in('prova_id', provaIds);
+        });
+        if (l.error) throw new Error('Não consegui ler as correções.');
+        return l.data;
+    }
+
+    async function provasFechadas() {
+        var r = await obter().from('montador_provas').select('id,titulo,componente,serie,bimestre,ano,situacao').eq('situacao', 'travada');
+        if (r.error) throw new Error('Não consegui ler as provas.');
+        return (r.data || []).map(provaDaLinha);
+    }
+
+    /* Para a busca: nome e turma de cada cartão lido, sem as respostas (pesadas). */
+    async function alunos() {
+        var lista = await provasFechadas();
+        if (!lista.length) return [];
+        var linhas = await leiturasDe(lista.map(function (p) { return p.id; }), 'id,prova_id,turma,lista,nome_lista,lido_em');
+        var ano = {};
+        lista.forEach(function (p) { ano[p.id] = p.ano; });
+        return global.MaluPonta.listarAlunos(linhas.map(function (row) {
+            return { id: row.id, prova_id: row.prova_id, ano: ano[row.prova_id], turma: row.turma, lista: row.lista, nome: row.nome_lista, lidoEm: row.lido_em };
+        }));
+    }
+
+    /* As provas de um aluno, com o que ele marcou em cada uma, e as que a turma
+       fez e em que não há cartão dele. */
+    async function aluno(a) {
+        var c = obter();
+        var ids = a.leituras.map(function (l) { return l.id; });
+        var provaIds = a.leituras.map(function (l) { return l.prova_id; });
+        var l = await c.from('corretor_leituras').select('id,prova_id,respostas,lido_em,alertas,status_codigo').in('id', ids);
+        var s = await c.from('montador_secoes').select('id,prova_id,ordem').in('prova_id', provaIds);
+        var q = await global.MaluPonta.todasAsLinhas(function () {
+            return c.from('montador_questoes').select('id,prova_id,secao_id,ordem,dados').in('prova_id', provaIds);
+        });
+        if (l.error || s.error || q.error) throw new Error('Não consegui ler as provas deste aluno.');
+        var provasDele = await provasFechadas();
+        var feitas = (l.data || []).map(function (row) {
+            var doMesmo = function (x) { return x.prova_id === row.prova_id; };
+            return {
+                prova: provasDele.filter(function (p) { return p.id === row.prova_id; })[0],
+                secoes: s.data.filter(doMesmo),
+                questoes: q.data.filter(doMesmo),
+                respostas: row.respostas || {},
+                lidoEm: row.lido_em, alertas: row.alertas || [], statusCodigo: row.status_codigo
+            };
+        }).filter(function (x) { return x.prova; });
+        return { feitas: feitas, semCartao: provasDele.filter(function (p) { return a.semCartao.indexOf(p.id) !== -1; }) };
+    }
+
     /* Provas fechadas, com a contagem de cartões lidos por turma (pode ser zero). */
     async function provas() {
-        var c = obter();
-        var r = await c.from('montador_provas').select('id,titulo,componente,serie,bimestre,ano,situacao').eq('situacao', 'travada');
-        if (r.error) throw new Error('Não consegui ler as provas.');
-        var lista = (r.data || []).map(provaDaLinha);
+        var lista = await provasFechadas();
         if (!lista.length) return [];
-        var l = await c.from('corretor_leituras').select('prova_id,turma').in('prova_id', lista.map(function (p) { return p.id; }));
-        if (l.error) throw new Error('Não consegui ler as correções.');
+        var l = await leiturasDe(lista.map(function (p) { return p.id; }), 'id,prova_id,turma');
         var conta = {};
-        (l.data || []).forEach(function (row) {
+        l.forEach(function (row) {
             var p = conta[row.prova_id] || (conta[row.prova_id] = { lidos: 0, turmas: {} });
             p.lidos++;
             var t = global.MaluPonta.chaveTurma(row.turma);
@@ -98,7 +146,9 @@
         if (p.error || !p.data) throw new Error('Prova não encontrada, ou você não tem acesso a ela.');
         var s = await c.from('montador_secoes').select('id,ordem,titulo').eq('prova_id', id);
         var q = await c.from('montador_questoes').select('id,secao_id,ordem,dados').eq('prova_id', id);
-        var l = await c.from('corretor_leituras').select('id,turma,lista,nome_lista,respostas').eq('prova_id', id);
+        var l = await global.MaluPonta.todasAsLinhas(function () {
+            return c.from('corretor_leituras').select('id,turma,lista,nome_lista,respostas').eq('prova_id', id);
+        });
         if (s.error || q.error || l.error) throw new Error('Não consegui ler esta prova.');
         var k = await c.from('ponta_classificacoes').select('questao_id,numero,descritor,bncc,justificativa,situacao,sugestao,atualizada_em').eq('prova_id', id);
         var classificacoes = {};
@@ -146,6 +196,8 @@
         sair: sair,
         perfil: perfil,
         provas: provas,
+        alunos: alunos,
+        aluno: aluno,
         prova: prova,
         salvarClassificacao: salvarClassificacao,
         imagem: imagem
