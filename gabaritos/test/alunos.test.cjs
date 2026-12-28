@@ -50,3 +50,10 @@ test('folha sem nome usa o da lista; sem nenhum dos dois, fica fora da busca', (
     assert.equal(M.listar({ provas, leituras: ls }).length, 0);
     assert.equal(M.listar({ provas, leituras: ls, nomeDe: () => 'ANA FICTICIA' })[0].nome, 'ANA FICTICIA');
 });
+
+test('ordena por nome, por leitura e por nota; sem nota fica no fim', () => {
+    const v = [{ nome: 'Érica', lidoEm: '2026-12-02T10:00:00Z', nota: 5 }, { nome: 'Davi', lidoEm: '2026-12-03T10:00:00Z', nota: null },
+        { nome: 'Fábio', lidoEm: '2026-12-01T10:00:00Z', nota: 9 }, { nome: 'Ana', lidoEm: null, nota: 5 }];
+    const o = (k) => M.ordenar(v, k, (x) => x).map((x) => x.nome[0]).join('');
+    assert.deepEqual([o('nome'), o(undefined), o('leitura'), o('maior'), o('menor')], ['ADÉF', 'ADÉF', 'FÉDA', 'FAÉD', 'AÉFD']);
+});

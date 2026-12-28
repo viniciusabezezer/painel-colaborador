@@ -60,6 +60,10 @@ a { color: var(--verde); }
 .busca-lista a { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 2px 12px; min-height: 48px; padding: 6px 12px; border-radius: 10px; text-decoration: none; color: var(--texto); }
 .busca-lista a:hover, .busca-lista a:focus-visible { background: var(--verde-cl); }
 
+.ordem { display: flex; align-items: center; gap: 10px; }
+.ordem .suave { flex: none; }
+.ordem .campo { max-width: 340px; }
+
 /* ---------- navegação ---------- */
 .nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; background: var(--branco); border-top: 1px solid var(--borda); display: flex; box-shadow: 0 -2px 8px rgba(0, 0, 0, .06); }
 .nav a { flex: 1; min-height: 60px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; text-decoration: none; color: var(--suave); font-size: .7rem; font-weight: 600; position: relative; }

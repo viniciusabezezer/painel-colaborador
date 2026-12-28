@@ -105,7 +105,21 @@
         };
     }
 
-    var api = { listar: listar, buscar: buscar, daLeitura: daLeitura, ficha: ficha };
+    /* ordem: 'nome', 'leitura' (do primeiro cartão lido ao último), 'maior' ou
+       'menor' nota. ver(x) devolve { nome, lidoEm, nota }. Quem não tem a data
+       ou a nota fica no fim, e o empate sai em ordem alfabética. */
+    function ordenar(lista, ordem, ver) {
+        return lista.map(function (x) { return { x: x, v: ver(x) }; }).sort(function (a, b) {
+            var p = a.v, q = b.v, d = 0;
+            if (ordem === 'leitura') d = !p.lidoEm - !q.lidoEm || (p.lidoEm ? Date.parse(p.lidoEm) - Date.parse(q.lidoEm) : 0);
+            if (ordem === 'maior' || ordem === 'menor') {
+                d = (p.nota == null) - (q.nota == null) || (p.nota == null ? 0 : (p.nota - q.nota) * (ordem === 'maior' ? -1 : 1));
+            }
+            return d || String(p.nome || '').localeCompare(String(q.nome || ''), 'pt-BR', { numeric: true, sensitivity: 'base' });
+        }).map(function (o) { return o.x; });
+    }
+
+    var api = { ordenar: ordenar, listar: listar, buscar: buscar, daLeitura: daLeitura, ficha: ficha };
     global.MaluAlunos = api;
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

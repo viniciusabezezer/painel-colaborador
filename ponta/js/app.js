@@ -254,6 +254,10 @@
         return st.alunos;
     }
 
+    var ORDENS = [['nome', 'Ordem alfabética'], ['leitura', 'Ordem de leitura dos cartões'], ['maior', 'Maior acerto primeiro'], ['menor', 'Menor acerto primeiro']];
+    var ordemAluno = 'nome';
+    try { ordemAluno = localStorage.getItem('malu-ponta-ordem') || ordemAluno; } catch (e) { /* sem armazenamento */ }
+
     telas.aluno = async function (q) {
         carregando('Buscando as provas do aluno…');
         var a = (await listaDeAlunos()).filter(function (x) { return x.leituras.some(function (l) { return String(l.id) === q.id; }); })[0];
@@ -287,7 +291,9 @@
         linhas.forEach(function (x) { if (titulos.indexOf(periodo(x.prova)) === -1) titulos.push(periodo(x.prova)); });
         var cartoes = titulos.map(function (t) {
             var doPeriodo = linhas.filter(function (x) { return periodo(x.prova) === t; });
-            return '<div class="linha-topo periodo-aluno"><h2>' + (t || 'Sem bimestre') + '</h2><span class="suave">Acerto médio ' + pct(P.resumoAluno(doPeriodo.filter(feita)).media) + '</span></div>' + doPeriodo.map(cartao).join('');
+            return '<div class="linha-topo periodo-aluno"><h2>' + (t || 'Sem bimestre') + '</h2><span class="suave">Acerto médio ' + pct(P.resumoAluno(doPeriodo.filter(feita)).media) + '</span></div>' + P.ordenarPor(doPeriodo.filter(feita), ordemAluno, function (x) {
+                    return { nome: x.prova.componenteNome, lidoEm: x.lidoEm, nota: x.revisao ? null : x.parte };
+                }).concat(doPeriodo.filter(function (x) { return x.falta; })).map(cartao).join('');
         }).join('');
         tela.innerHTML = '<a class="voltar" href="#/inicio">‹ Provas</a>' +
             '<header class="cab-prova"><span class="rotulo">Turma ' + esc(a.turma) + (a.lista == null ? '' : ' · nº ' + esc(a.lista)) + '</span><h1>' + esc(a.nome) + '</h1></header>' +
@@ -296,7 +302,17 @@
             '<p class="suave pequeno">Em cada quadrado: ✓ quando acertou; quando errou, o que marcou → o gabarito (— é em branco, duas marcas ou em revisão).' +
             (r.revisao ? ' Prova em revisão não entra na média.' : '') +
             (dele.semCartao.length ? ' “Sem cartão lido” é prova que a turma já tem corrigida e em que não há cartão deste aluno: pode ter faltado, ou a folha ainda não foi lida.' : '') + '</p>' +
+            (r.provas > 1 ? '<label class="ordem ordem-aluno">Mostrar em <select id="ordem-aluno">' + ORDENS.map(function (o) {
+                return '<option value="' + o[0] + '"' + (o[0] === ordemAluno ? ' selected' : '') + '>' + o[1] + '</option>';
+            }).join('') + '</select></label>' : '') +
             cartoes + '<p class="nao-imprime"><button class="btn" type="button" id="imprimir">Imprimir</button></p>';
+        var campoOrdem = document.getElementById('ordem-aluno');
+        if (campoOrdem) campoOrdem.onchange = async function () {
+            ordemAluno = campoOrdem.value;
+            try { localStorage.setItem('malu-ponta-ordem', ordemAluno); } catch (e) { /* vale só nesta visita */ }
+            await telas.aluno(q);
+            document.getElementById('ordem-aluno').focus();
+        };
         document.getElementById('imprimir').onclick = function () { window.print(); };
     };
 

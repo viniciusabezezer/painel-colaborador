@@ -60,6 +60,8 @@ main { flex: 1; }
 .busca-lista a:hover, .busca-lista a:focus-visible { background: var(--verde-cl); }
 .prova-aluno { margin-bottom: 12px; }
 .prova-aluno h3 { margin: .4rem 0 .3rem; }
+.ordem-aluno { margin: 14px 0; }
+.ordem-aluno select { min-width: 0; color: var(--texto); }
 .periodo-aluno { margin: 18px 0 8px; }
 .periodo-aluno h2 { margin: 0; }
 .cartao.resumo-aluno { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 12px 0; }

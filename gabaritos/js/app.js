@@ -1400,6 +1400,23 @@
 
     /* ---------- resultados ---------- */
 
+    /* A ordem escolhida vale para a lista de alunos e para as provas da ficha,
+       e fica guardada neste aparelho. */
+    var ORDENS = [['nome', 'Ordem alfabética'], ['leitura', 'Ordem de leitura dos cartões'], ['maior', 'Maior nota primeiro'], ['menor', 'Menor nota primeiro']];
+    function campoOrdem() {
+        return '<label class="ordem"><span class="suave">Mostrar em</span><select class="campo" id="ordem">' + ORDENS.map(function (o) {
+            return '<option value="' + o[0] + '"' + (o[0] === (st.ajustes.ordem || 'nome') ? ' selected' : '') + '>' + o[1] + '</option>';
+        }).join('') + '</select></label>';
+    }
+    function ligarOrdem(el) {
+        var campo = el.querySelector('#ordem');
+        if (campo) campo.onchange = function () {
+            st.ajustes.ordem = campo.value;
+            rotear();
+            document.getElementById('ordem').focus();
+        };
+    }
+
     telas.resultados = function (partes) {
         var pedida = decodeURIComponent(((st.consulta || '').split('prova=')[1] || '').split('&')[0]);
         if (pedida && st.provas.some(function (x) { return x.id === pedida; })) st.provaSel = pedida;
@@ -1410,7 +1427,9 @@
         var ls = leiturasDa(p.id).filter(function (l) { return !turma || (l.turma + '|' + l.sala) === turma; });
         var notas = ls.map(function (l) { return notaDe(l, p).nota; }).filter(function (n) { return n != null; });
         var media = notas.length ? notas.reduce(function (s, n) { return s + n; }, 0) / notas.length : null;
-        var linhas = ls.map(function (l) {
+        var linhas = MaluAlunos.ordenar(ls, st.ajustes.ordem, function (l) {
+            return { nome: nomeVisivel(p, l), lidoEm: l.lidoEm, nota: notaDe(l, p).nota };
+        }).map(function (l) {
             var n = notaDe(l, p);
             var chip = '';
             if (comCodigo(p)) {
@@ -1426,7 +1445,9 @@
                 abasResultados('resultados') +
                 '<div class="cartao numeros"><span>Média <b>' + (media == null ? '—' : U.fmt(media)) + '</b></span><span>Lidos <b>' + ls.length + '</b></span>' +
                 (comCodigo(p) ? '<span>Código certo <b>' + leiturasDa(p.id).filter(function (l) { return l.statusCodigo === 'correto'; }).length + '</b></span>' : '') + '</div>' +
-                '<div class="lista">' + (linhas || '<p class="suave">Nenhum cartão lido ainda.</p>') + '</div></div>'
+                (ls.length > 1 ? campoOrdem() : '') +
+                '<div class="lista">' + (linhas || '<p class="suave">Nenhum cartão lido ainda.</p>') + '</div></div>',
+            montar: ligarOrdem
         };
     };
 
@@ -1768,7 +1789,9 @@
         var r = f.resumo;
         var nota = function (v) { return v == null ? '—' : U.fmt(v); };
         var blocos = f.periodos.map(function (per) {
-            var feitas = per.provas.map(function (x) {
+            var feitas = MaluAlunos.ordenar(per.provas, st.ajustes.ordem, function (x) {
+                return { nome: x.prova.componenteNome || x.prova.componente, lidoEm: x.leitura.lidoEm, nota: x.revisao ? null : x.nota.nota };
+            }).map(function (x) {
                 var l = x.leitura;
                 var chips = (x.revisao ? '<span class="chip laranja">em revisão</span>' : '') +
                     (MaluIdentificar.ehAvulsa(l) ? '<span class="chip laranja">avulsa</span>' : '') +
@@ -1791,9 +1814,10 @@
                 '<span>Maior <b>' + nota(r.maior) + '</b></span><span>Menor <b>' + nota(r.menor) + '</b></span>' +
                 '<span>Com 6 ou mais <b>' + r.seis + ' de ' + r.comNota + '</b></span>' +
                 (r.revisao ? '<span>Em revisão <b>' + r.revisao + '</b></span>' : '') + '</div>' +
-                blocos +
+                (r.lidas > 1 ? campoOrdem() : '') + blocos +
                 (falta ? '<p class="suave">“Sem cartão lido” é prova que a turma já tem corrigida e em que não há cartão deste aluno: pode ter faltado, ou a folha ainda não foi lida.</p>' : '') +
-                '<p class="suave">Toque em uma prova para ver questão por questão. Aparecem só as provas que a sua conta pode ver.' + (r.revisao ? ' Prova em revisão não entra na média.' : '') + '</p></div>'
+                '<p class="suave">Toque em uma prova para ver questão por questão. Aparecem só as provas que a sua conta pode ver.' + (r.revisao ? ' Prova em revisão não entra na média.' : '') + '</p></div>',
+            montar: ligarOrdem
         };
     };
 
