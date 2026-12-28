@@ -50,6 +50,23 @@ h1:focus { outline: none; }
 main { flex: 1; }
 .conteudo { max-width: 1040px; margin: 0 auto; padding: 18px 14px 40px; }
 
+/* ---------- busca de alunos ---------- */
+.busca { position: relative; width: 100%; max-width: 1040px; margin: 0 auto; padding: 10px 14px; }
+.busca input { width: 100%; font: inherit; min-height: 46px; border: 2px solid var(--verde); border-radius: 999px; padding: 0 18px; background: var(--branco); color: var(--texto); }
+.busca-aviso { font-size: .85rem; color: var(--suave); margin: 4px 6px 0; }
+.busca-aviso:empty { display: none; }
+.busca-lista { list-style: none; margin: 6px 0 0; padding: 4px; position: absolute; left: 14px; right: 14px; z-index: 50; background: var(--branco); border: 1px solid var(--borda); border-radius: var(--raio); box-shadow: 0 8px 24px rgba(10, 92, 46, .18); max-height: 60vh; overflow-y: auto; }
+.busca-lista a { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 2px 12px; min-height: 46px; padding: 6px 12px; border-radius: 10px; text-decoration: none; color: var(--texto); }
+.busca-lista a:hover, .busca-lista a:focus-visible { background: var(--verde-cl); }
+.prova-aluno { margin-bottom: 12px; }
+.prova-aluno h3 { margin: .4rem 0 .3rem; }
+.ordem-aluno { margin: 14px 0; }
+.ordem-aluno select { min-width: 0; color: var(--texto); }
+.periodo-aluno { margin: 18px 0 8px; }
+.periodo-aluno h2 { margin: 0; }
+.cartao.resumo-aluno { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 12px 0; }
+.resumo-aluno b { font-size: 1.1rem; }
+
 /* ---------- peças ---------- */
 .cartao { background: var(--branco); border: 1px solid var(--borda); border-radius: var(--raio); box-shadow: var(--sombra); padding: 16px; display: block; color: inherit; text-decoration: none; }
 a.cartao:hover { border-color: var(--verde); }

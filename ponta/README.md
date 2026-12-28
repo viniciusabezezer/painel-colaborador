@@ -8,6 +8,10 @@ Malu Gabaritos leu de cada cartão. **Só lê**: não grava nada no banco.
   decidido pelas regras do banco (RLS), como nos outros dois.
 - O número da questão no cartão é contado como no Gabaritos: seções pela
   ordem, questões pela ordem, "texto" não conta (`js/cruzar.js`).
+- A barra no alto busca alunos pelo nome (nos cartões lidos) e abre as provas de
+  cada um, questão por questão.
+- O banco corta cada pedido em 1000 linhas sem avisar: leituras e questões de
+  várias provas passam por `todasAsLinhas`.
 - `?demo` abre com dados inventados, sem login.
 
 ## Publicar

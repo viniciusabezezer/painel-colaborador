@@ -172,6 +172,9 @@
         st.consulta = consulta;
         var fn = telas[nome] || telas.inicio;
         var tela = fn(partes);
+        alunosBusca = null;
+        limparBusca();
+        caixaBusca.hidden = nome === 'entrar' || nome === 'escanear';
         telaEl.innerHTML = tela.html;
         if (tela.montar) tela.montar(telaEl);
         desenharNav(nome);
@@ -191,7 +194,7 @@
             ['ajustes', 'ajustes', 'Ajustes']
         ];
         navEl.innerHTML = itens.map(function (it) {
-            var atual = (nome === it[0] || (it[0] === 'resultados' && (nome === 'aluno' || nome === 'itens' || nome === 'exportar' || nome === 'turmas' || nome === 'series' || nome === 'acompanhar'))) ? ' aria-current="page"' : '';
+            var atual = (nome === it[0] || (it[0] === 'resultados' && (nome === 'aluno' || nome === 'estudante' || nome === 'itens' || nome === 'exportar' || nome === 'turmas' || nome === 'series' || nome === 'acompanhar'))) ? ' aria-current="page"' : '';
             var badge = it[0] === 'revisar' && rev ? '<span class="badge">' + rev + '</span>' : '';
             return '<a href="#/' + it[0] + '"' + atual + '>' + ic(it[1], 22) + badge + it[2] + '</a>';
         }).join('');
@@ -1397,6 +1400,23 @@
 
     /* ---------- resultados ---------- */
 
+    /* A ordem escolhida vale para a lista de alunos e para as provas da ficha,
+       e fica guardada neste aparelho. */
+    var ORDENS = [['nome', 'Ordem alfabética'], ['leitura', 'Ordem de leitura dos cartões'], ['maior', 'Maior nota primeiro'], ['menor', 'Menor nota primeiro']];
+    function campoOrdem() {
+        return '<label class="ordem"><span class="suave">Mostrar em</span><select class="campo" id="ordem">' + ORDENS.map(function (o) {
+            return '<option value="' + o[0] + '"' + (o[0] === (st.ajustes.ordem || 'nome') ? ' selected' : '') + '>' + o[1] + '</option>';
+        }).join('') + '</select></label>';
+    }
+    function ligarOrdem(el) {
+        var campo = el.querySelector('#ordem');
+        if (campo) campo.onchange = function () {
+            st.ajustes.ordem = campo.value;
+            rotear();
+            document.getElementById('ordem').focus();
+        };
+    }
+
     telas.resultados = function (partes) {
         var pedida = decodeURIComponent(((st.consulta || '').split('prova=')[1] || '').split('&')[0]);
         if (pedida && st.provas.some(function (x) { return x.id === pedida; })) st.provaSel = pedida;
@@ -1407,7 +1427,9 @@
         var ls = leiturasDa(p.id).filter(function (l) { return !turma || (l.turma + '|' + l.sala) === turma; });
         var notas = ls.map(function (l) { return notaDe(l, p).nota; }).filter(function (n) { return n != null; });
         var media = notas.length ? notas.reduce(function (s, n) { return s + n; }, 0) / notas.length : null;
-        var linhas = ls.map(function (l) {
+        var linhas = MaluAlunos.ordenar(ls, st.ajustes.ordem, function (l) {
+            return { nome: nomeVisivel(p, l), lidoEm: l.lidoEm, nota: notaDe(l, p).nota };
+        }).map(function (l) {
             var n = notaDe(l, p);
             var chip = '';
             if (comCodigo(p)) {
@@ -1423,7 +1445,9 @@
                 abasResultados('resultados') +
                 '<div class="cartao numeros"><span>Média <b>' + (media == null ? '—' : U.fmt(media)) + '</b></span><span>Lidos <b>' + ls.length + '</b></span>' +
                 (comCodigo(p) ? '<span>Código certo <b>' + leiturasDa(p.id).filter(function (l) { return l.statusCodigo === 'correto'; }).length + '</b></span>' : '') + '</div>' +
-                '<div class="lista">' + (linhas || '<p class="suave">Nenhum cartão lido ainda.</p>') + '</div></div>'
+                (ls.length > 1 ? campoOrdem() : '') +
+                '<div class="lista">' + (linhas || '<p class="suave">Nenhum cartão lido ainda.</p>') + '</div></div>',
+            montar: ligarOrdem
         };
     };
 
@@ -1674,6 +1698,8 @@
         var p = l && st.provas.filter(function (x) { return x.id === l.provaId; })[0];
         if (!l || !p) return { html: topo('Aluno', '', '#/resultados') + '<p>Leitura não encontrada.</p>' };
         var n = notaDe(l, p);
+        var dono = MaluAlunos.daLeitura(alunosComProva(), l.id);
+        var daFicha = consultaDe('ficha') === '1';
         var duvidas = 0;
         var grade = Object.keys(p.gabarito).map(function (q) {
             var r = (l.respostas || {})[q] || {};
@@ -1702,12 +1728,96 @@
             cod += '<p class="suave">O código não muda a nota: ela é só a da régua.</p>';
         }
         return {
-            html: '<div class="pilha">' + topo(esc(nomeVisivel(p, l)), esc(l.turma) + ' · lista ' + esc(l.lista), '#/resultados') +
+            html: '<div class="pilha">' + topo(esc(nomeVisivel(p, l)), esc(l.turma) + ' · lista ' + esc(l.lista) + ' · ' + esc(p.titulo), daFicha && dono ? linkEstudante(dono) : '#/resultados') +
+                (dono && !daFicha ? '<a class="btn" href="' + linkEstudante(dono) + '">' + ic('pessoa', 20) + ' Todas as provas deste aluno</a>' : '') +
                 '<div class="cartao"><p class="nota" style="font-size:2rem;color:var(--verde-esc)">' + fmtNota(n) + '</p>' +
                 '<p><b>Pontos da prova:</b> ' + (n.acertos || 0) + ' de ' + (n.total || 0) + ' acertos</p>' +
                 '<p><b>Nota pela régua:</b> ' + U.fmt(n.base == null ? 0 : n.base) + esc(faixaTexto(n, false)) +
                 '</p>' +
                 cod + foto + avisoDuvida + '<div class="q-grade">' + grade + '</div></div></div>'
+        };
+    };
+
+    /* ---------- busca e ficha do estudante ---------- */
+
+    var caixaBusca = document.getElementById('busca');
+    var campoBusca = document.getElementById('busca-campo');
+    var listaBusca = document.getElementById('busca-lista');
+    var avisoBusca = document.getElementById('busca-aviso');
+    var MAX_BUSCA = 20;
+    /* refeita a cada tela e a cada vez que a pessoa entra no campo */
+    var alunosBusca = null;
+
+    function alunosComProva() {
+        return MaluAlunos.listar({ provas: st.provas, leituras: st.leituras, nomeDe: nomeVisivel });
+    }
+    function linkEstudante(a) { return '#/estudante?id=' + encodeURIComponent(a.ids[0]); }
+    function plural(n, um, varios) { return n + ' ' + (n === 1 ? um : varios); }
+
+    function fecharBusca() { listaBusca.hidden = true; avisoBusca.textContent = ''; }
+    function limparBusca() { campoBusca.value = ''; listaBusca.innerHTML = ''; fecharBusca(); }
+
+    function procurar() {
+        if (!campoBusca.value.trim()) { fecharBusca(); return; }
+        alunosBusca = alunosBusca || alunosComProva();
+        var res = MaluAlunos.buscar(alunosBusca, campoBusca.value);
+        listaBusca.innerHTML = res.slice(0, MAX_BUSCA).map(function (a) {
+            return '<li><a href="' + linkEstudante(a) + '"><strong>' + esc(a.nome) + '</strong><span class="suave">' + esc(a.rotuloTurma) +
+                (a.lista == null || a.lista === '' ? '' : ' · nº ' + esc(a.lista)) + ' · ' + plural(a.folhas.length, 'prova', 'provas') + '</span></a></li>';
+        }).join('');
+        listaBusca.hidden = !res.length;
+        avisoBusca.textContent = !res.length ? 'Nenhum aluno com esse nome nos cartões lidos.' :
+            (res.length > MAX_BUSCA ? 'Mostrando ' + MAX_BUSCA + ' de ' + res.length + '. Digite mais letras.' : '');
+    }
+
+    campoBusca.addEventListener('focus', function () { alunosBusca = null; procurar(); });
+    campoBusca.addEventListener('input', procurar);
+    campoBusca.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') limparBusca();
+        if (e.key === 'Enter' && !listaBusca.hidden) listaBusca.querySelector('a').click();
+    });
+    listaBusca.addEventListener('click', function (e) {
+        /* a tela pode já ser a desse aluno: aí o endereço não muda e só a lista fecha */
+        if (e.target.closest('a')) { fecharBusca(); campoBusca.value = ''; campoBusca.blur(); }
+    });
+    document.addEventListener('click', function (e) { if (!caixaBusca.contains(e.target)) fecharBusca(); });
+
+    telas.estudante = function () {
+        var a = MaluAlunos.daLeitura(alunosComProva(), consultaDe('id'));
+        if (!a) return { html: topo('Aluno', '', '#/inicio') + '<p>Aluno não encontrado nos cartões lidos.</p>' };
+        var f = MaluAlunos.ficha(a);
+        var r = f.resumo;
+        var nota = function (v) { return v == null ? '—' : U.fmt(v); };
+        var blocos = f.periodos.map(function (per) {
+            var feitas = MaluAlunos.ordenar(per.provas, st.ajustes.ordem, function (x) {
+                return { nome: x.prova.componenteNome || x.prova.componente, lidoEm: x.leitura.lidoEm, nota: x.revisao ? null : x.nota.nota };
+            }).map(function (x) {
+                var l = x.leitura;
+                var chips = (x.revisao ? '<span class="chip laranja">em revisão</span>' : '') +
+                    (MaluIdentificar.ehAvulsa(l) ? '<span class="chip laranja">avulsa</span>' : '') +
+                    (l.lidoEm ? '<span class="suave">Cartão lido em ' + U.dataBR(l.lidoEm) + '</span>' : '');
+                return '<a class="aluno-item" href="#/aluno?id=' + encodeURIComponent(l.id) + '&ficha=1"><span><strong>' + esc(x.prova.componenteNome || x.prova.componente) + '</strong><br>' +
+                    '<span class="suave">' + esc(x.prova.titulo) + ' · ' + (x.revisao ? 'a nota sai depois da revisão' : esc(textoNota(x.nota))) + '</span></span>' +
+                    '<span class="nota">' + (x.revisao ? '—' : fmtNota(x.nota)) + '</span><span class="sub">' + chips + '</span></a>';
+            }).join('');
+            var faltam = per.semCartao.map(function (p) {
+                return '<div class="aluno-item"><span><strong>' + esc(p.componenteNome || p.componente) + '</strong><br><span class="suave">' + esc(p.titulo) + '</span></span>' +
+                    '<span class="chip neutro">sem cartão lido</span></div>';
+            }).join('');
+            return '<section class="pilha"><div class="linha entre"><h2>' + esc(per.rotulo) + '</h2><span class="suave">Média ' + nota(per.resumo.media) + '</span></div>' +
+                '<div class="lista">' + feitas + faltam + '</div></section>';
+        }).join('');
+        var falta = a.semCartao.length;
+        return {
+            html: '<div class="pilha">' + topo(esc(a.nome), 'Turma ' + esc(a.rotuloTurma) + (a.lista == null || a.lista === '' ? '' : ' · nº ' + esc(a.lista) + ' da lista') + (a.ano ? ' · ' + esc(a.ano) : ''), '#/inicio') +
+                '<div class="cartao numeros"><span>Provas <b>' + r.lidas + '</b></span><span>Média <b>' + nota(r.media) + '</b></span>' +
+                '<span>Maior <b>' + nota(r.maior) + '</b></span><span>Menor <b>' + nota(r.menor) + '</b></span>' +
+                '<span>Com 6 ou mais <b>' + r.seis + ' de ' + r.comNota + '</b></span>' +
+                (r.revisao ? '<span>Em revisão <b>' + r.revisao + '</b></span>' : '') + '</div>' +
+                (r.lidas > 1 ? campoOrdem() : '') + blocos +
+                (falta ? '<p class="suave">“Sem cartão lido” é prova que a turma já tem corrigida e em que não há cartão deste aluno: pode ter faltado, ou a folha ainda não foi lida.</p>' : '') +
+                '<p class="suave">Toque em uma prova para ver questão por questão. Aparecem só as provas que a sua conta pode ver.' + (r.revisao ? ' Prova em revisão não entra na média.' : '') + '</p></div>',
+            montar: ligarOrdem
         };
     };
 

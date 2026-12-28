@@ -15,9 +15,11 @@
         'Uma diferença importante entre célula animal e célula vegetal é que somente a vegetal possui'
     ];
     const GAB_CN = ['B', 'C', 'D', 'C', 'A', 'D', 'B', 'B', 'C', 'C'];
+    /* nomes diferentes entre si: a ficha do aluno junta as provas pelo nome */
     const NOMES = [
-        'Estudante Fictício 01', 'Estudante Fictício 02', 'Estudante Fictício 03',
-        'Estudante Fictício 04', 'Estudante Fictício 05', 'Estudante Fictício 06'
+        'Ana Fictícia Lima', 'Bruno Fictício Rocha', 'Carla Fictícia Sousa',
+        'Davi Fictício Alves', 'Elisa Fictícia Gomes', 'Fábio Fictício Dias',
+        'Gabriela Fictícia Nunes', 'Heitor Fictício Melo'
     ];
 
     function gabaritoDe(letras) {
@@ -92,7 +94,7 @@
             alunos: [1, 2, 3].map(function (n) {
                 return {
                     id: 'al-mat-' + n,
-                    nome: 'Estudante Fictício ' + String(n).padStart(2, '0'),
+                    nome: NOMES[n - 1],
                     turma: '1º A', sala: '12', lista: n, copiaId: '1º A-' + String(n).padStart(2, '0'), codigo: null
                 };
             })
@@ -130,8 +132,8 @@
             gabarito: gabaritoDe(['A', 'B', 'C', 'D', 'A']),
             secoes: [{ id: 's-env', titulo: 'BIOLOGIA', responsavel: 'pca-demo' }],
             alunos: [
-                { id: 'env-7', nome: 'Estudante Fictício 07', turma: '1º A', sala: '12', lista: 7, copiaId: 'env-7' },
-                { id: 'env-8', nome: 'Estudante Fictício 08', turma: '1º A', sala: '12', lista: 8, copiaId: 'env-8' }
+                { id: 'env-7', nome: NOMES[6], turma: '1º A', sala: '12', lista: 7, copiaId: 'env-7' },
+                { id: 'env-8', nome: NOMES[7], turma: '1º A', sala: '12', lista: 8, copiaId: 'env-8' }
             ]
         };
         const l7 = leitura(envio, envio.alunos[0], respostasDe(envio.gabarito, 4), envio.alunos[0].codigo, 'incorreto');

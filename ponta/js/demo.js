@@ -29,7 +29,7 @@
         return function () { x = (x * 1103515245 + 12345) % 2147483648; return x / 2147483648; };
     }
 
-    function montar(provaId, serie, turmas, semente) {
+    function montar(provaId, serie, turmas, semente, bimestre) {
         var rnd = sorteio(semente);
         var secoes = [{ id: provaId + '-s1', ordem: 0, titulo: 'Linguagens' }];
         var questoes = QUESTOES.map(function (q, i) {
@@ -64,15 +64,19 @@
         });
         return {
             matriz: MATRIZ, classificacoes: classificacoes,
-            prova: { id: provaId, titulo: 'Avaliação Bimestral de Linguagens (demonstração)', componente: 'LIN', componenteNome: 'Linguagens', serie: serie, bimestre: '4', ano: 2026 },
+            prova: { id: provaId, titulo: 'Avaliação Bimestral de Linguagens (demonstração)', componente: 'LIN', componenteNome: 'Linguagens', serie: serie, bimestre: bimestre || '4', ano: 2026 },
             secoes: secoes, questoes: questoes, leituras: leituras
         };
     }
 
     var BANCO = {
         'demo-2': montar('demo-2', '2', ['2A', '2B'], 7),
+        'demo-2b': montar('demo-2b', '2', ['2A', '2B'], 23, '3'),
         'demo-3': montar('demo-3', '3', ['3A', '3B'], 11)
     };
+
+    /* um aluno que faltou, para a ficha mostrar uma prova sem cartão */
+    BANCO['demo-2b'].leituras.shift();
 
     global.PontaDemo = {
         disponivel: function () { return true; },
@@ -87,6 +91,21 @@
                 b.leituras.forEach(function (l) { turmas[l.turma] = (turmas[l.turma] || 0) + 1; });
                 return Object.assign({}, b.prova, { lidos: b.leituras.length, turmas: turmas });
             });
+        },
+        alunos: async function () {
+            var linhas = [];
+            Object.keys(BANCO).forEach(function (id) {
+                BANCO[id].leituras.forEach(function (l) { linhas.push({ id: l.id, prova_id: id, ano: 2026, turma: l.turma, lista: l.lista, nome: l.nome }); });
+            });
+            return global.MaluPonta.listarAlunos(linhas);
+        },
+        aluno: async function (a) {
+            var feitas = a.leituras.map(function (l) {
+                var b = BANCO[l.prova_id];
+                var leitura = b.leituras.filter(function (x) { return x.id === l.id; })[0];
+                return { prova: b.prova, secoes: b.secoes, questoes: b.questoes, respostas: leitura.respostas, lidoEm: '2026-12-01T10:00:00' };
+            });
+            return { feitas: feitas, semCartao: a.semCartao.map(function (id) { return BANCO[id].prova; }) };
         },
         prova: async function (id) {
             if (!BANCO[id]) throw new Error('Prova não encontrada.');

@@ -199,8 +199,139 @@
         });
     }
 
+    /* ---- busca de alunos ---- */
+    function semAcento(s) {
+        return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+    }
+
+    /* Mesma regra do Malu Gabaritos (gabaritos/js/boletim.js, juntarAlunos). O
+       QR às vezes corta o nome e a lista da turma tem números repetidos: vale
+       número igual com nome compatível, ou nome completo idêntico (o número
+       mudou de uma prova para outra). */
+    function partesNome(nome) {
+        return semAcento(nome).replace(/^\d+\s*-\s*/, '').replace(/[^a-z0-9 ]/g, ' ').trim().split(/\s+/).filter(Boolean);
+    }
+    function nomeCompativel(a, b) {
+        var x = partesNome(a), y = partesNome(b);
+        var k = Math.min(x.length, y.length, 3);
+        for (var i = 0; i < k; i++) if (x[i] !== y[i]) return false;
+        return k > 0;
+    }
+
+    /* Cada leitura: { id, prova_id, ano, turma, lista, nome, lidoEm }. O id do
+       aluno é o do seu primeiro cartão, para o endereço da tela não carregar o
+       nome de ninguém. semCartao: provas que a turma fez e o aluno não tem. */
+    function listarAlunos(leituras) {
+        var grupos = {};
+        (leituras || []).slice().sort(function (a, b) { return String(a.lidoEm || '').localeCompare(String(b.lidoEm || '')); }).forEach(function (l) {
+            var turma = chaveTurma(l.turma);
+            var g = grupos[(l.ano || '') + '|' + turma] || (grupos[(l.ano || '') + '|' + turma] = { turma: turma, ano: l.ano, provas: {}, alunos: [] });
+            g.provas[l.prova_id] = true;
+            var nome = String(l.nome || '').replace(/^\s*\d+\s*-\s*/, '').replace(/\s+/g, ' ').trim();
+            if (!nome || /^lista\s*\d*$/i.test(nome)) return;
+            var cheio = partesNome(nome).join(' ');
+            var numero = l.lista == null || l.lista === '' ? null : Number(l.lista);
+            var a = g.alunos.filter(function (x) { return numero != null && x.numeros[numero] && nomeCompativel(x.nome, nome); })[0] ||
+                /* homônimos na mesma prova são duas pessoas */
+                g.alunos.filter(function (x) { return x.cheios[cheio] && !x.folhas[l.prova_id]; })[0];
+            if (!a) {
+                a = { nome: nome, numeros: {}, cheios: {}, folhas: {} };
+                g.alunos.push(a);
+            }
+            /* a leitura mais nova da mesma prova fica no lugar da antiga */
+            a.folhas[l.prova_id] = l.id;
+            if (numero != null) { a.numeros[numero] = true; a.lista = numero; }
+            a.cheios[cheio] = true;
+            if (nome.length > a.nome.length) a.nome = nome;
+        });
+        var saida = [];
+        Object.keys(grupos).forEach(function (k) {
+            var g = grupos[k];
+            g.alunos.forEach(function (a) {
+                var cartoes = Object.keys(a.folhas).map(function (p) { return { id: a.folhas[p], prova_id: p }; });
+                saida.push({
+                    id: cartoes.map(function (c) { return String(c.id); }).sort()[0],
+                    nome: a.nome.toUpperCase(), busca: semAcento(a.nome), turma: g.turma, ano: g.ano, lista: a.lista, leituras: cartoes,
+                    semCartao: Object.keys(g.provas).filter(function (p) { return !a.folhas[p]; })
+                });
+            });
+        });
+        return saida.sort(function (a, b) { return a.busca.localeCompare(b.busca, 'pt-BR') || a.turma.localeCompare(b.turma) || (a.lista || 0) - (b.lista || 0); });
+    }
+
+    /* Folha com dúvida: o acerto ainda pode mudar, então não entra na média. */
+    function emRevisao(l) {
+        return (l.alertas || []).length > 0 || l.statusCodigo === 'ambiguo' || Object.keys(l.respostas || {}).some(function (q) {
+            var m = marcaDe(l.respostas[q]);
+            return m === 'dupla' || m === 'duvida';
+        });
+    }
+
+    /* ordem: 'nome', 'leitura' (do primeiro cartão lido ao último), 'maior' ou
+       'menor' nota. ver(x) devolve { nome, lidoEm, nota }. Quem não tem a data
+       ou a nota fica no fim, e o empate sai em ordem alfabética. */
+    function ordenarPor(lista, ordem, ver) {
+        return lista.map(function (x) { return { x: x, v: ver(x) }; }).sort(function (a, b) {
+            var p = a.v, q = b.v, d = 0;
+            if (ordem === 'leitura') d = !p.lidoEm - !q.lidoEm || (p.lidoEm ? Date.parse(p.lidoEm) - Date.parse(q.lidoEm) : 0);
+            if (ordem === 'maior' || ordem === 'menor') {
+                d = (p.nota == null) - (q.nota == null) || (p.nota == null ? 0 : (p.nota - q.nota) * (ordem === 'maior' ? -1 : 1));
+            }
+            return d || String(p.nome || '').localeCompare(String(q.nome || ''), 'pt-BR', { numeric: true, sensitivity: 'base' });
+        }).map(function (o) { return o.x; });
+    }
+
+    /* provas: [{ parte: 0..1 ou null, revisao }] */
+    function resumoAluno(provas) {
+        var v = provas.filter(function (p) { return !p.revisao && p.parte != null; }).map(function (p) { return p.parte; });
+        return {
+            provas: provas.length,
+            revisao: provas.filter(function (p) { return p.revisao; }).length,
+            media: v.length ? v.reduce(function (s, x) { return s + x; }, 0) / v.length : null,
+            maior: v.length ? Math.max.apply(null, v) : null,
+            menor: v.length ? Math.min.apply(null, v) : null
+        };
+    }
+
+    /* Todas as palavras digitadas precisam aparecer no nome, em qualquer ordem. */
+    function buscarAlunos(alunos, termo) {
+        var partes = semAcento(termo).split(' ').filter(Boolean);
+        if (!partes.length) return [];
+        return alunos.filter(function (a) { return partes.every(function (p) { return a.busca.indexOf(p) !== -1; }); });
+    }
+
+    function boletim(secoes, questoes, respostas) {
+        var itens = questoesNumeradas(secoes, questoes)
+            .filter(function (q) { return q.tipo !== 'discursiva' && LETRAS.indexOf(q.dados.correta) !== -1; })
+            .map(function (q) {
+                var marca = marcaDe((respostas || {})[q.numero]);
+                return { numero: q.numero, marca: marca, gabarito: q.dados.correta, certo: marca === q.dados.correta };
+            });
+        return { itens: itens, objetivas: itens.length, acertos: itens.filter(function (i) { return i.certo; }).length };
+    }
+
+    /* O banco devolve no máximo 1000 linhas por pedido, sem avisar do corte.
+       montar() devolve uma consulta nova do Supabase; aqui ela é lida em partes. */
+    async function todasAsLinhas(montar) {
+        var tudo = [];
+        for (var de = 0; ; de += 1000) {
+            var r = await montar().order('id', { ascending: true }).range(de, de + 999);
+            if (r.error) return { data: null, error: r.error };
+            var linhas = r.data || [];
+            tudo = tudo.concat(linhas);
+            if (linhas.length < 1000) return { data: tudo, error: null };
+        }
+    }
+
     var api = {
         LETRAS: LETRAS,
+        listarAlunos: listarAlunos,
+        buscarAlunos: buscarAlunos,
+        boletim: boletim,
+        emRevisao: emRevisao,
+        ordenarPor: ordenarPor,
+        resumoAluno: resumoAluno,
+        todasAsLinhas: todasAsLinhas,
         porHabilidade: porHabilidade,
         questoesNumeradas: questoesNumeradas,
         marcaDe: marcaDe,

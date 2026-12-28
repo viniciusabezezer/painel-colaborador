@@ -51,6 +51,19 @@ a { color: var(--verde); }
 .faixa-proto { background: var(--verde-cl); color: var(--verde-esc); text-align: center; font-size: .72rem; font-weight: 600; padding: 3px 8px; }
 .rodape { background: var(--verde); color: #fff; text-align: center; font-size: .78rem; padding: 14px 12px; margin-top: auto; }
 
+/* ---------- busca de alunos ---------- */
+.busca { position: relative; width: 100%; max-width: 960px; margin: 0 auto; padding: 10px 14px 0; z-index: 25; }
+.busca .campo { width: 100%; min-height: 48px; border-radius: 999px; padding: 0 18px; }
+.busca-aviso { font-size: .82rem; color: var(--suave); margin: 4px 6px 0; }
+.busca-aviso:empty { display: none; }
+.busca-lista { list-style: none; margin: 6px 0 0; padding: 4px; position: absolute; left: 14px; right: 14px; background: #fff; border: 1px solid var(--borda); border-radius: var(--raio); box-shadow: 0 12px 32px rgba(10, 92, 46, .22); max-height: 55vh; overflow-y: auto; }
+.busca-lista a { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 2px 12px; min-height: 48px; padding: 6px 12px; border-radius: 10px; text-decoration: none; color: var(--texto); }
+.busca-lista a:hover, .busca-lista a:focus-visible { background: var(--verde-cl); }
+
+.ordem { display: flex; align-items: center; gap: 10px; }
+.ordem .suave { flex: none; }
+.ordem .campo { max-width: 340px; }
+
 /* ---------- navegação ---------- */
 .nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; background: var(--branco); border-top: 1px solid var(--borda); display: flex; box-shadow: 0 -2px 8px rgba(0, 0, 0, .06); }
 .nav a { flex: 1; min-height: 60px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; text-decoration: none; color: var(--suave); font-size: .7rem; font-weight: 600; position: relative; }
@@ -380,6 +393,8 @@ html.alto-contraste .cartao, html.alto-contraste .nav, html.alto-contraste .topo
   .badge { position: static; margin-left: 2px; }
   main { order: 3; } .rodape { order: 4; }
   .topo, .linha-laranja, .faixa-proto { order: 0; }
+  /* acima do menu, que no computador fica logo abaixo do campo */
+  .busca { order: 2; z-index: 35; padding-bottom: 10px; }
   .grade.c2 { grid-template-columns: 1fr 1fr; }
   .grade.c3 { grid-template-columns: repeat(3, 1fr); }
   .acoes3 { grid-template-columns: repeat(3, 1fr); }

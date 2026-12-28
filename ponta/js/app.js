@@ -9,7 +9,7 @@
     var demo = /[?&]demo\b/.test(location.search);
     var D = demo ? window.PontaDemo : window.PontaDados;
 
-    var st = { perfil: null, provas: null, dados: {}, analises: {} };
+    var st = { perfil: null, provas: null, alunos: null, dados: {}, analises: {} };
     var tela = document.getElementById('tela');
 
     function esc(s) {
@@ -243,6 +243,128 @@
         document.getElementById('imprimir').onclick = function () { window.print(); };
     };
 
+    var MARCA = { branco: 'em branco', dupla: 'duas marcas', duvida: 'em revisão' };
+
+    /* A lista de alunos é lida uma vez e guardada; se falhar, tenta de novo. */
+    function listaDeAlunos() {
+        if (!st.alunos) {
+            var pedido = st.alunos = D.alunos();
+            pedido.catch(function () { if (st.alunos === pedido) st.alunos = null; });
+        }
+        return st.alunos;
+    }
+
+    var ORDENS = [['nome', 'Ordem alfabética'], ['leitura', 'Ordem de leitura dos cartões'], ['maior', 'Maior acerto primeiro'], ['menor', 'Menor acerto primeiro']];
+    var ordemAluno = 'nome';
+    try { ordemAluno = localStorage.getItem('malu-ponta-ordem') || ordemAluno; } catch (e) { /* sem armazenamento */ }
+
+    telas.aluno = async function (q) {
+        carregando('Buscando as provas do aluno…');
+        var a = (await listaDeAlunos()).filter(function (x) { return x.leituras.some(function (l) { return String(l.id) === q.id; }); })[0];
+        if (!a) return erro('Aluno não encontrado.');
+        var dele = await D.aluno(a);
+        var linhas = dele.feitas.map(function (f) {
+            var b = P.boletim(f.secoes, f.questoes, f.respostas);
+            return { prova: f.prova, b: b, parte: b.objetivas ? b.acertos / b.objetivas : null, revisao: P.emRevisao(f), lidoEm: f.lidoEm };
+        }).concat(dele.semCartao.map(function (p) { return { prova: p, falta: true }; }));
+        linhas.sort(function (x, y) {
+            return String(y.prova.ano).localeCompare(String(x.prova.ano)) || String(y.prova.bimestre).localeCompare(String(x.prova.bimestre)) ||
+                String(x.prova.componenteNome).localeCompare(String(y.prova.componenteNome));
+        });
+        var feita = function (x) { return !x.falta; };
+        var r = P.resumoAluno(linhas.filter(feita));
+        function cartao(x) {
+            var topoCartao = '<div class="linha-topo"><span class="rotulo">' + rotuloProva(x.prova) + '</span>';
+            if (x.falta) return '<section class="cartao prova-aluno">' + topoCartao + '<span class="chip neutro">sem cartão lido</span></div><h3>' + esc(x.prova.titulo) + '</h3></section>';
+            return '<section class="cartao prova-aluno">' + topoCartao +
+                (x.revisao ? '<span class="chip neutro">em revisão</span>' : '<span class="chip ' + classeAcerto(x.parte) + '">' + pct(x.parte) + '</span>') + '</div>' +
+                '<h3>' + esc(x.prova.titulo) + '</h3><p><b>' + x.b.acertos + ' de ' + x.b.objetivas + '</b> acertos' +
+                (x.lidoEm ? ' <span class="suave pequeno">· cartão lido em ' + new Date(x.lidoEm).toLocaleDateString('pt-BR') + '</span>' : '') + '</p>' +
+                '<div class="mapa">' + x.b.itens.map(function (i) {
+                    var marca = MARCA[i.marca] || 'marcou ' + i.marca;
+                    var rotulo = 'Questão ' + i.numero + ': ' + marca + ', ' + (i.certo ? 'acertou' : 'errou, gabarito ' + i.gabarito);
+                    return '<a class="tile ' + (i.certo ? 'nivel-4' : 'nivel-1') + '" href="' + link('item', { id: x.prova.id, n: i.numero, turma: a.turma }) + '" title="' + rotulo + '" aria-label="' + rotulo + '">' +
+                        '<b>' + i.numero + '</b><span>' + (i.certo ? '✓ ' + i.marca : (i.marca.length === 1 ? i.marca : '—') + ' → ' + i.gabarito) + '</span></a>';
+                }).join('') + '</div></section>';
+        }
+        var titulos = [];
+        linhas.forEach(function (x) { if (titulos.indexOf(periodo(x.prova)) === -1) titulos.push(periodo(x.prova)); });
+        var cartoes = titulos.map(function (t) {
+            var doPeriodo = linhas.filter(function (x) { return periodo(x.prova) === t; });
+            return '<div class="linha-topo periodo-aluno"><h2>' + (t || 'Sem bimestre') + '</h2><span class="suave">Acerto médio ' + pct(P.resumoAluno(doPeriodo.filter(feita)).media) + '</span></div>' + P.ordenarPor(doPeriodo.filter(feita), ordemAluno, function (x) {
+                    return { nome: x.prova.componenteNome, lidoEm: x.lidoEm, nota: x.revisao ? null : x.parte };
+                }).concat(doPeriodo.filter(function (x) { return x.falta; })).map(cartao).join('');
+        }).join('');
+        tela.innerHTML = '<a class="voltar" href="#/inicio">‹ Provas</a>' +
+            '<header class="cab-prova"><span class="rotulo">Turma ' + esc(a.turma) + (a.lista == null ? '' : ' · nº ' + esc(a.lista)) + '</span><h1>' + esc(a.nome) + '</h1></header>' +
+            '<div class="cartao resumo-aluno"><span>Provas <b>' + r.provas + '</b></span><span>Acerto médio <b>' + pct(r.media) + '</b></span>' +
+            '<span>Maior <b>' + pct(r.maior) + '</b></span><span>Menor <b>' + pct(r.menor) + '</b></span>' + (r.revisao ? '<span>Em revisão <b>' + r.revisao + '</b></span>' : '') + '</div>' +
+            '<p class="suave pequeno">Em cada quadrado: ✓ quando acertou; quando errou, o que marcou → o gabarito (— é em branco, duas marcas ou em revisão).' +
+            (r.revisao ? ' Prova em revisão não entra na média.' : '') +
+            (dele.semCartao.length ? ' “Sem cartão lido” é prova que a turma já tem corrigida e em que não há cartão deste aluno: pode ter faltado, ou a folha ainda não foi lida.' : '') + '</p>' +
+            (r.provas > 1 ? '<label class="ordem ordem-aluno">Mostrar em <select id="ordem-aluno">' + ORDENS.map(function (o) {
+                return '<option value="' + o[0] + '"' + (o[0] === ordemAluno ? ' selected' : '') + '>' + o[1] + '</option>';
+            }).join('') + '</select></label>' : '') +
+            cartoes + '<p class="nao-imprime"><button class="btn" type="button" id="imprimir">Imprimir</button></p>';
+        var campoOrdem = document.getElementById('ordem-aluno');
+        if (campoOrdem) campoOrdem.onchange = async function () {
+            ordemAluno = campoOrdem.value;
+            try { localStorage.setItem('malu-ponta-ordem', ordemAluno); } catch (e) { /* vale só nesta visita */ }
+            await telas.aluno(q);
+            document.getElementById('ordem-aluno').focus();
+        };
+        document.getElementById('imprimir').onclick = function () { window.print(); };
+    };
+
+    /* ---------------- barra de busca ---------------- */
+
+    var caixa = document.getElementById('busca');
+    var campo = document.getElementById('busca-campo');
+    var achados = document.getElementById('busca-lista');
+    var avisoBusca = document.getElementById('busca-aviso');
+    var MAXIMO = 20;
+
+    function fecharBusca() { achados.hidden = true; avisoBusca.textContent = ''; }
+    function limparBusca() { campo.value = ''; achados.innerHTML = ''; fecharBusca(); }
+
+    async function procurar() {
+        var termo = campo.value;
+        if (!termo.trim()) return fecharBusca();
+        if (!st.alunos) avisoBusca.textContent = 'Buscando os alunos…';
+        var lista;
+        try {
+            lista = await listaDeAlunos();
+        } catch (e) {
+            avisoBusca.textContent = e.message;
+            return;
+        }
+        if (campo.value !== termo) return;
+        var res = P.buscarAlunos(lista, termo);
+        achados.innerHTML = res.slice(0, MAXIMO).map(function (a) {
+            var n = a.leituras.length;
+            return '<li><a href="' + link('aluno', { id: a.id }) + '"><strong>' + esc(a.nome) + '</strong><span class="suave">' + esc(a.turma) + (a.lista == null ? '' : ' · nº ' + esc(a.lista)) + ' · ' + n + (n === 1 ? ' prova' : ' provas') + '</span></a></li>';
+        }).join('');
+        achados.hidden = !res.length;
+        avisoBusca.textContent = !res.length ? 'Nenhum aluno com esse nome nos cartões lidos.' :
+            (res.length > MAXIMO ? 'Mostrando ' + MAXIMO + ' de ' + res.length + '. Digite mais letras.' : '');
+    }
+
+    campo.addEventListener('input', procurar);
+    campo.addEventListener('focus', procurar);
+    campo.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Escape') { limparBusca(); }
+        if (ev.key === 'Enter') {
+            var primeiro = !achados.hidden && achados.querySelector('a');
+            if (primeiro) primeiro.click();
+        }
+    });
+    achados.addEventListener('click', function (ev) {
+        if (ev.target.closest('a')) { limparBusca(); campo.blur(); }
+    });
+    document.addEventListener('click', function (ev) {
+        if (!caixa.contains(ev.target)) fecharBusca();
+    });
+
     function imagemHtml(img, classe) {
         if (!img || !img.path) return '';
         var largura = Math.max(20, Math.min(100, Number(img.largura) || 100));
@@ -405,6 +527,7 @@
         }
         if (demo && !st.perfil) st.perfil = await D.perfil();
         mostrarConta();
+        caixa.hidden = nome === 'entrar';
         var fn = telas[nome] || telas.inicio;
         try {
             await fn(q);
@@ -425,7 +548,8 @@
         var sair = document.getElementById('sair');
         if (sair) sair.onclick = async function () {
             await D.sair();
-            st = { perfil: null, provas: null, dados: {}, analises: {} };
+            st = { perfil: null, provas: null, alunos: null, dados: {}, analises: {} };
+            limparBusca();
             location.hash = '#/entrar';
         };
     }

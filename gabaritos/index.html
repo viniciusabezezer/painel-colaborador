@@ -23,6 +23,11 @@
   <a class="topo-ajustes" href="#/ajustes" aria-label="Ajustes" id="btn-ajustes"></a>
 </header>
 <div class="linha-laranja"></div>
+<div class="busca nao-imprimir" id="busca" role="search" hidden>
+  <input type="search" class="campo" id="busca-campo" placeholder="Buscar aluno por nome…" aria-label="Buscar aluno por nome" autocomplete="off" spellcheck="false">
+  <p class="busca-aviso" id="busca-aviso" role="status"></p>
+  <ul class="busca-lista" id="busca-lista" hidden></ul>
+</div>
 <div class="faixa-proto" id="faixa" hidden></div>
 <nav class="nav" id="nav" aria-label="Navegação principal"></nav>
 <main id="principal" tabindex="-1"><div class="conteudo" id="tela"></div></main>
@@ -46,6 +51,7 @@
 <script src="js/analise.js"></script>
 <script src="js/acompanhar.js"></script>
 <script src="js/boletim.js"></script>
+<script src="js/alunos.js"></script>
 <script src="js/presente.js"></script>
 <script src="js/listas.js"></script>
 <script src="js/demo.js"></script>
